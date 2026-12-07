@@ -262,5 +262,6 @@ setInterval(() => {
   const k = periodKey("daily") + periodKey("wed");
   if (k !== lastKey) { lastKey = k; render(); }
 }, 30000);
+setupFaceDialog();
 renderResetInfo();
 render();

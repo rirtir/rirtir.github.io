@@ -31,13 +31,16 @@ function shopClick(it, ch, v, back) {
   render();
 }
 
-function itemRow(it, edit, ss) {
+function itemRow(it, edit, ss, showAv) {
   const tr = el("tr");
   const off = ss.off[it.id] || [];
   if (ss.hidden[it.id]) tr.classList.add("hiddenRow");
   const name = el("td", "taskName");
   const wrap = el("div", "itemLine");
-  wrap.innerHTML = iconSvg(it.ic, it.tier);
+  if (showAv) {
+    const av = npcAvatar(it.n);
+    wrap.append(av);
+  } else wrap.append(el("div", "avatarSpace"));
   const txt = el("div");
   const t1 = el("div", "tName");
   t1.append(document.createTextNode(it.g), el("span", "qty", ` ×${it.gq}`));
@@ -115,6 +118,7 @@ function renderShop() {
   }
   bar.append(chips);
   view.append(bar);
+  view.append(el("p", "hint", "人のアイコンを押すと、ゲーム画面のスクリーンショットから顔を切り抜いて登録できます（画像はこの端末にだけ保存）。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const items = SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]));
@@ -135,7 +139,10 @@ function renderShop() {
   let current = null;
   groups.forEach((g, gi) => {
     if (!g.items.length) return;
-    const rows = g.items.map(it => itemRow(it, edit, ss));
+    const rows = g.items.map((it, i) => {
+      const prev = g.items[i - 1];
+      return itemRow(it, edit, ss, !prev || prev.t + prev.n !== it.t + it.n);
+    });
     const cnt = rows.reduce((s, r) => s + r.cnt, 0), done = rows.reduce((s, r) => s + r.done, 0);
     const complete = cnt > 0 && done === cnt;
     const box = el("details", "sec shopSec");

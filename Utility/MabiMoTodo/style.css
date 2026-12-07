@@ -98,3 +98,14 @@ details.shopSec.current{border:2px solid #2f6fd0}
 .badge.npc{background:#e8e1f5;color:#5a3f8a}
 .badge.unsure{background:#f1f1f1;color:#999}
 tr.hiddenRow{opacity:.35}
+
+/* 人のアイコン */
+.avatar{flex:none;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;
+  color:#fff;font-weight:bold;font-size:16px;cursor:pointer;box-shadow:0 0 0 2px #fff,0 0 0 3px #d5d9e0}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.avatarSpace{flex:none;width:38px}
+#faceDialog{max-width:min(720px,94vw);border:none;border-radius:12px;padding:14px 16px}
+#faceDialog h2{font-size:16px;margin:0 0 6px}
+#faceCanvas{display:block;max-width:100%;max-height:55vh;margin:8px 0;cursor:crosshair;touch-action:none;background:#eee}
+#facePreview{border-radius:50%;width:72px;height:72px;background:#eee}
+.faceRow{align-items:center;justify-content:space-between}

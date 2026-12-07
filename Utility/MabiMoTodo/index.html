@@ -67,13 +67,29 @@
   <textarea id="jsonBox" rows="6" placeholder="ここに書き出し・貼り付け"></textarea>
 </section>
 
+<dialog id="faceDialog">
+  <h2><span id="faceName"></span> の顔</h2>
+  <p class="hint">ゲーム画面のスクリーンショットを選び、顔を押して丸の位置を合わせます。続けて別の人も同じ画像から登録できます。</p>
+  <input type="file" id="faceFile" accept="image/*">
+  <canvas id="faceCanvas"></canvas>
+  <div class="row faceRow">
+    <label>大きさ <input type="range" id="faceSize" min="5" max="100" value="30"></label>
+    <canvas id="facePreview" width="96" height="96"></canvas>
+  </div>
+  <div class="row">
+    <button id="faceSave" class="small">登録</button>
+    <button id="faceDelete" class="small danger">消す</button>
+    <button id="faceClose" class="small">閉じる</button>
+  </div>
+</dialog>
+
 <footer>
-  <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。街めぐりの一覧は、日本版の攻略サイト（ゆるっとゲーミング、マビノギモバイル攻略ガイド、マビノギモバイル完全攻略Wiki）を元にしています。回数や品ぞろえは変わることがあるので、ゲーム内の表示を優先してください。アイコンは素材の種類ごとに作ったもので、ゲームの画像ではありません。背景の色は等級（緑＝上級、青＝最上級、紫＝特殊・レア）です。</p>
+  <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。街めぐりの一覧は、日本版の攻略サイト（ゆるっとゲーミング、マビノギモバイル攻略ガイド、マビノギモバイル完全攻略Wiki）を元にしています。回数や品ぞろえは変わることがあるので、ゲーム内の表示を優先してください。人のアイコンの顔画像は配布していません。公式の著作権ガイドラインでゲームの画像をそのまま転載・再配布することが禁止されているため、各自がゲーム画面から切り抜いた画像をその端末にだけ保存します。本ページは非公式のファンメイドツールです。</p>
   <p>チェックはこの端末のブラウザに保存されます。</p>
 </footer>
 <script src="./data.js"></script>
 <script src="./shops.js"></script>
-<script src="./icons.js"></script>
+<script src="./faces.js"></script>
 <script src="./shop.js"></script>
 <script src="./app.js"></script>
 </body>
