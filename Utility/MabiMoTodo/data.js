@@ -3,7 +3,6 @@
 // until: イベントの終了日時（日本時間）。過ぎると「終了」に表示
 const DEFAULT_SECTIONS = [
   { id: "daily", name: "毎日（6:00更新）", reset: "daily" },
-  { id: "barter", name: "物々交換（毎日）", reset: "daily" },
   { id: "weekly", name: "毎週（月曜6:00更新）", reset: "mon" },
   { id: "shop", name: "店での購入" },
   { id: "event", name: "イベント（水曜更新）" },
@@ -21,15 +20,6 @@ const DEFAULT_TASKS = [
   { section: "daily", name: "砕けた宝石ボックス", reset: "daily", max: 10 },
   { section: "daily", name: "シルバーコイン・魔族の供物を使う", reset: "daily", note: "上限で回復が止まる" },
 
-  // ---- 物々交換（韓国版の数値） ----
-  { section: "barter", name: "ファーガス：鋼鉄→合金インゴット", reset: "daily", max: 4, note: "ティルコネイル" },
-  { section: "barter", name: "ネリス：合金→特殊インゴット", reset: "daily", max: 4, note: "ダンバートン" },
-  { section: "barter", name: "ネリス：銅鉱石→上級生皮", reset: "daily", max: 10 },
-  { section: "barter", name: "トレイシー：丸太→上級生皮", reset: "daily", max: 10, note: "ドゥガルドアイル" },
-  { section: "barter", name: "アルビン：野菜炒め→上級木材", reset: "daily", max: 2 },
-  { section: "barter", name: "ラサ：リンゴジュース→高級触媒", reset: "daily", note: "ティルコネイル学校" },
-  { section: "barter", name: "ラサ：錬金術のかけら→高級触媒", reset: "daily" },
-  { section: "barter", name: "アリサ：卵・ラベンダー→かけら", reset: "daily", max: 2 },
 
   // ---- 毎週 ----
   { section: "weekly", name: "アビス", reset: "mon", max: 3 },

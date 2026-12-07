@@ -68,3 +68,33 @@ button.danger{background:#d9534f}
 #jsonBox{width:100%;box-sizing:border-box;margin-top:6px;font-size:12px}
 
 footer{font-size:12px;color:#888;margin:20px 0}
+
+/* タブ */
+#tabs{display:flex;gap:6px;margin:10px 0 0}
+#tabs button{flex:1;padding:9px 6px;font-size:14px;background:#e4e8ee;color:#333;border-radius:8px 8px 0 0}
+#tabs button.on{background:#007bff;color:#fff;font-weight:bold}
+
+/* 街めぐり */
+.shopBar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:10px 0;font-size:14px}
+.shopBar select{padding:5px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+button.chip{flex:none;padding:4px 10px;font-size:13px;border-radius:14px;background:#fff;color:#556;border:1px solid #c6ccd6}
+button.chip.on{background:#2f6fd0;color:#fff;border-color:#2f6fd0}
+details.shopSec>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:4px}
+details.shopSec>summary::-webkit-details-marker{display:none}
+details.shopSec>summary h2{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+details.shopSec>summary h2::before{content:"▸";color:#999;font-size:12px}
+details.shopSec[open]>summary h2::before{content:"▾"}
+details.shopSec.current{border:2px solid #2f6fd0}
+.here{font-size:11px;background:#2f6fd0;color:#fff;border-radius:10px;padding:1px 8px;font-weight:normal}
+.perChar{display:flex;flex-wrap:wrap;gap:4px;font-weight:normal}
+.pc{font-size:11px;background:#f0f0f0;color:#666;border-radius:4px;padding:0 5px}
+.pc.ok{background:#d6f0dc;color:#2a8a3e}
+.sec.allDone .pc.ok::after{content:" ✓"}
+.itemLine{display:flex;gap:8px;align-items:center}
+.itemLine .ico{flex:none}
+.qty{color:#888;font-size:12px}
+.cost{font-size:11px;color:#555}
+.badge.npc{background:#e8e1f5;color:#5a3f8a}
+.badge.unsure{background:#f1f1f1;color:#999}
+tr.hiddenRow{opacity:.35}

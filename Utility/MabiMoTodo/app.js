@@ -56,6 +56,9 @@ function load() {
   return defaults();
 }
 let state = load();
+// 物々交換は「街めぐり」タブに移した
+state.tasks = state.tasks.filter(t => t.section !== "barter");
+state.sections = state.sections.filter(s => s.id !== "barter");
 const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
 
 function progKey(task, ch) {
@@ -94,6 +97,12 @@ function render() {
   const root = $("#lists");
   root.innerHTML = "";
   document.body.classList.toggle("editing", edit);
+  const tab = state.tab || "todo";
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  root.hidden = tab !== "todo";
+  $("#shopView").hidden = tab !== "shop";
+  $("#taskAdd").hidden = tab !== "todo";
+  if (tab === "shop") { renderShop(); renderEditor(); return; }
 
   for (const sec of state.sections) {
     const tasks = state.tasks.filter(t => t.section === sec.id);
@@ -244,6 +253,7 @@ $("#resetDefaults").onclick = () => {
 $("#hideDone").checked = state.hideDone;
 $("#hideDone").onchange = () => { state.hideDone = $("#hideDone").checked; save(); render(); };
 $("#editMode").onchange = render;
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; save(); render(); });
 
 // 期間が切り替わったら描き直す
 let lastKey = periodKey("daily") + periodKey("wed");
