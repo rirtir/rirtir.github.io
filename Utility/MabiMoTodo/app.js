@@ -59,6 +59,14 @@ let state = load();
 // 物々交換は「街めぐり」タブに移した
 state.tasks = state.tasks.filter(t => t.section !== "barter");
 state.sections = state.sections.filter(s => s.id !== "barter");
+// 全キャラが1つのアカウントで、サブは5人まで（初期のまま使っていた場合だけ直す）
+if (!state.v2) {
+  state.v2 = true;
+  if (state.chars.map(c => c.name).join() === "メイン,サブ1,サブ2") {
+    for (const n of ["サブ3", "サブ4", "サブ5"]) state.chars.push({ id: newId(), name: n, acct: "アカウント" });
+  }
+  for (const c of state.chars) if (["メイン垢", "サブ1垢", "サブ2垢"].includes(c.acct)) c.acct = "アカウント";
+}
 const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
 
 function progKey(task, ch) {
@@ -115,6 +123,7 @@ function render() {
     box.append(head);
 
     const table = el("table");
+    table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
     const tr0 = el("tr");
     tr0.append(el("th", "taskName", ""));
     for (const ch of state.chars) tr0.append(el("th", "charHead", ch.name));

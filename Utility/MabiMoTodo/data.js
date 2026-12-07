@@ -51,8 +51,5 @@ const DEFAULT_TASKS = [
   { section: "event", name: "幻影の囁き（白サキュ）", reset: "none", scope: "account", until: "2027-01-13T05:59" },
 ];
 
-const DEFAULT_CHARS = [
-  { name: "メイン", acct: "メイン垢" },
-  { name: "サブ1", acct: "サブ1垢" },
-  { name: "サブ2", acct: "サブ2垢" },
-];
+// 1つのアカウントにメインとサブ5人（同じアカウント名＝「垢共通」の項目を共有）
+const DEFAULT_CHARS = ["メイン", "サブ1", "サブ2", "サブ3", "サブ4", "サブ5"].map(name => ({ name, acct: "アカウント" }));

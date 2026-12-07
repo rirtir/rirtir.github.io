@@ -109,3 +109,31 @@ tr.hiddenRow{opacity:.35}
 #faceCanvas{display:block;max-width:100%;max-height:55vh;margin:8px 0;cursor:crosshair;touch-action:none;background:#eee}
 #facePreview{border-radius:50%;width:72px;height:72px;background:#eee}
 .faceRow{align-items:center;justify-content:space-between}
+
+/* ピン止め */
+.seg{display:flex;border:1px solid #2f6fd0;border-radius:8px;overflow:hidden}
+.seg button{flex:none;padding:6px 12px;font-size:13px;border-radius:0;background:#fff;color:#2f6fd0}
+.seg button.on{background:#2f6fd0;color:#fff;font-weight:bold}
+.itemLine>div:nth-child(2){flex:1}
+button.pin{flex:none;width:32px;height:32px;padding:0;font-size:20px;line-height:1;background:none;color:#c3c8d0;border-radius:50%}
+button.pin.on{color:#f2a91c}
+button.pin:hover{background:#f3f5f8}
+.empty{background:#fff;border:1px dashed #bbb;border-radius:10px;padding:18px;text-align:center;color:#666;font-size:14px}
+
+/* キャラが多いときにマスを詰める */
+button.chk{width:46px;height:34px;font-size:13px}
+.charHead{min-width:48px}
+td.cell{padding:3px 2px}
+
+/* 狭い画面: 1行目に項目名、2行目にキャラのマス */
+@media (max-width:700px){
+  .sec table,.sec tbody{display:block}
+  .sec tr{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));align-items:center;border-top:1px solid #eee;padding:4px 0}
+  .sec th,.sec td{border-top:none;padding:2px}
+  .sec td.taskName{grid-column:1/-1;width:auto}
+  .sec th.taskName{display:none}
+  .sec tr:first-child{position:sticky;top:0;background:#fff;z-index:1}
+  .charHead{min-width:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  button.chk{width:100%;max-width:60px;height:32px}
+  td.ops{grid-column:1/-1;text-align:right}
+}

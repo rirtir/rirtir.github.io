@@ -18,6 +18,8 @@ function shopState() {
   s.cats ||= [...SHOP_CATS_ON];
   s.hidden ||= {};
   s.off ||= {};
+  s.pins ||= {};
+  if (s.pinOnly === undefined) s.pinOnly = true;
   s.towns = [...(s.towns || []).filter(t => SHOP_TOWNS.includes(t)), ...SHOP_TOWNS.filter(t => !(s.towns || []).includes(t))];
   return s;
 }
@@ -55,6 +57,11 @@ function itemRow(it, edit, ss, showAv) {
   if (it.note) meta.append(el("span", "note", it.note));
   txt.append(meta);
   wrap.append(txt);
+  const pinned = !!ss.pins[it.id];
+  const pin = el("button", "pin" + (pinned ? " on" : ""), pinned ? "★" : "☆");
+  pin.title = pinned ? "ピンを外す" : "ピン止め";
+  pin.onclick = e => { e.stopPropagation(); if (pinned) delete ss.pins[it.id]; else ss.pins[it.id] = true; save(); render(); };
+  wrap.append(pin);
   name.append(wrap);
   tr.append(name);
 
@@ -106,6 +113,13 @@ function renderShop() {
   sortSel.append(new Option("街ごと（移動順）", "town"), new Option("種類ごと", "cat"));
   sortSel.value = ss.sort;
   sortSel.onchange = () => { ss.sort = sortSel.value; save(); render(); };
+  const pinBtn = el("div", "seg");
+  for (const [v, label] of [[true, `★ ピン止め（${Object.keys(ss.pins).length}）`], [false, "すべて"]]) {
+    const b = el("button", ss.pinOnly === v ? "on" : "", label);
+    b.onclick = () => { ss.pinOnly = v; save(); render(); };
+    pinBtn.append(b);
+  }
+  bar.append(pinBtn);
   const lab = el("label", null, "並び ");
   lab.append(sortSel);
   bar.append(lab);
@@ -116,12 +130,17 @@ function renderShop() {
     b.onclick = () => { ss.cats = on ? ss.cats.filter(x => x !== c) : [...ss.cats, c]; save(); render(); };
     chips.append(b);
   }
-  bar.append(chips);
+  if (!ss.pinOnly) bar.append(chips);
   view.append(bar);
   view.append(el("p", "hint", "人のアイコンを押すと、ゲーム画面のスクリーンショットから顔を登録・差し替えできます（この端末にだけ保存）。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
-  const items = SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]));
+  const items = ss.pinOnly
+    ? SHOP.filter(it => ss.pins[it.id])
+    : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]));
+  if (ss.pinOnly && !items.length) {
+    view.append(el("p", "empty", "まだピン止めした品がありません。「すべて」に切り替えて、欲しい品の ☆ を押してください。"));
+  }
   const townIdx = t => ss.towns.indexOf(t);
   const npcOrder = new Map();
   SHOP.forEach(it => { const k = it.t + it.n; if (!npcOrder.has(k)) npcOrder.set(k, npcOrder.size); });
@@ -131,7 +150,7 @@ function renderShop() {
   if (ss.sort === "town") {
     groups = ss.towns.map(t => ({ name: t, town: t, items: items.filter(it => it.t === t).sort(byNpc) }));
   } else {
-    groups = SHOP_CATS.filter(c => ss.cats.includes(c)).map(c => ({
+    groups = SHOP_CATS.filter(c => ss.pinOnly || ss.cats.includes(c)).map(c => ({
       name: c, items: items.filter(it => it.cat === c).sort((a, b) => townIdx(a.t) - townIdx(b.t) || byNpc(a, b)),
     }));
   }
@@ -179,6 +198,7 @@ function renderShop() {
     box.append(sum);
 
     const table = el("table");
+    table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
     const tr0 = el("tr");
     tr0.append(el("th", "taskName"));
     for (const ch of state.chars) tr0.append(el("th", "charHead", ch.name));
