@@ -1,0 +1,256 @@
+"use strict";
+
+const STORE_KEY = "mabimo-todo-v1";
+const DAY = 86400000;
+const OFFSET = 3 * 3600000; // 日本時間(+9h) で 6:00 区切り → UTC基準で +3h ずらす
+
+// ---------- 時刻（端末のタイムゾーンに関係なく日本時間で計算） ----------
+function periodStart(reset, now = Date.now()) {
+  const t = now + OFFSET;
+  const dayIdx = Math.floor(t / DAY);
+  const wd = new Date(dayIdx * DAY).getUTCDay(); // 0=日
+  let start = dayIdx;
+  if (reset === "mon") start -= (wd + 6) % 7;
+  else if (reset === "wed") start -= (wd + 4) % 7;
+  return start * DAY - OFFSET;
+}
+function periodKey(reset, now) {
+  return reset === "none" ? "-" : String(periodStart(reset, now));
+}
+function nextReset(reset, now = Date.now()) {
+  return periodStart(reset, now) + (reset === "daily" ? 1 : 7) * DAY;
+}
+function untilMs(until) {
+  return until ? Date.parse(until + ":00+09:00") : Infinity;
+}
+function fmtLeft(ms) {
+  if (ms <= 0) return "終了";
+  const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60);
+  if (d > 0) return `あと${d}日${h}時間`;
+  return `あと${h}時間${m % 60}分`;
+}
+function fmtDate(ms) {
+  const d = new Date(ms + 9 * 3600000);
+  const w = "日月火水木金土"[d.getUTCDay()];
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${w}) ${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+}
+
+// ---------- 状態 ----------
+let uid = Date.now();
+const newId = () => (uid++).toString(36);
+
+function defaults() {
+  return {
+    sections: DEFAULT_SECTIONS.map(s => ({ ...s })),
+    tasks: DEFAULT_TASKS.map(t => ({ max: 1, scope: "char", off: [], ...t, id: newId() })),
+    chars: DEFAULT_CHARS.map(c => ({ ...c, id: newId() })),
+    progress: {},
+    hideDone: false,
+  };
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (s && s.tasks && s.chars) return { ...defaults(), ...s };
+  } catch (e) { /* 壊れていたら初期値 */ }
+  return defaults();
+}
+let state = load();
+const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+
+function progKey(task, ch) {
+  return task.scope === "account" ? `a:${ch.acct}:${task.id}` : `c:${ch.id}:${task.id}`;
+}
+function getVal(task, ch) {
+  const p = state.progress[progKey(task, ch)];
+  return p && p.k === periodKey(task.reset) ? p.v : 0;
+}
+function setVal(task, ch, v) {
+  state.progress[progKey(task, ch)] = { k: periodKey(task.reset), v };
+  save();
+}
+
+// ---------- 描画 ----------
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const RESET_LABEL = { daily: "毎日", mon: "月曜", wed: "水曜", none: "" };
+
+function renderResetInfo() {
+  const now = Date.now();
+  const parts = [["毎日", "daily"], ["月曜", "mon"], ["水曜", "wed"]].map(([n, r]) =>
+    `<span><b>${n}更新</b> ${fmtDate(nextReset(r, now))}（${fmtLeft(nextReset(r, now) - now)}）</span>`);
+  $("#resetInfo").innerHTML = parts.join("");
+}
+
+function render() {
+  const edit = $("#editMode").checked;
+  const hide = $("#hideDone").checked && !edit;
+  const now = Date.now();
+  const root = $("#lists");
+  root.innerHTML = "";
+  document.body.classList.toggle("editing", edit);
+
+  for (const sec of state.sections) {
+    const tasks = state.tasks.filter(t => t.section === sec.id);
+    if (!tasks.length && !edit) continue;
+
+    const box = el("section", "sec");
+    const head = el("h2", null, sec.name);
+    const count = el("span", "secCount");
+    head.append(count);
+    box.append(head);
+
+    const table = el("table");
+    const tr0 = el("tr");
+    tr0.append(el("th", "taskName", ""));
+    for (const ch of state.chars) tr0.append(el("th", "charHead", ch.name));
+    if (edit) tr0.append(el("th"));
+    table.append(tr0);
+
+    let done = 0, total = 0;
+    tasks.forEach(task => {
+      const expired = untilMs(task.until) <= now;
+      const tr = el("tr");
+      if (expired) tr.classList.add("expired");
+      const nameTd = el("td", "taskName");
+      nameTd.append(el("div", "tName", task.name));
+      const meta = el("div", "meta");
+      if (task.max > 1) meta.append(el("span", "badge", `×${task.max}`));
+      if (task.scope === "account") meta.append(el("span", "badge acct", "垢共通"));
+      if (task.reset !== sec.reset && RESET_LABEL[task.reset])
+        meta.append(el("span", "badge", RESET_LABEL[task.reset] + "更新"));
+      if (task.until) meta.append(el("span", "badge until", expired ? "終了" : `〜${fmtDate(untilMs(task.until))}`));
+      if (task.note) meta.append(el("span", "note", task.note));
+      nameTd.append(meta);
+      tr.append(nameTd);
+
+      let rowDone = true;
+      for (const ch of state.chars) {
+        const td = el("td", "cell");
+        const off = task.off.includes(ch.id);
+        if (off) {
+          td.classList.add("off");
+          td.textContent = edit ? "対象外" : "—";
+        } else {
+          const v = getVal(task, ch);
+          const b = el("button", "chk");
+          b.textContent = task.max > 1 ? `${v}/${task.max}` : (v ? "✓" : "");
+          if (v >= task.max) b.classList.add("done");
+          else if (v > 0) b.classList.add("part");
+          if (!expired) { total++; if (v >= task.max) done++; else rowDone = false; }
+          if (!edit) {
+            b.onclick = () => { setVal(task, ch, v >= task.max ? 0 : v + 1); render(); };
+            b.oncontextmenu = e => { e.preventDefault(); setVal(task, ch, Math.max(0, v - 1)); render(); };
+          }
+          td.append(b);
+        }
+        if (edit) td.onclick = () => {
+          task.off = off ? task.off.filter(x => x !== ch.id) : [...task.off, ch.id];
+          save(); render();
+        };
+        tr.append(td);
+      }
+      if (edit) {
+        const td = el("td", "ops");
+        const up = el("button", "small", "▲"), dn = el("button", "small", "▼"), del = el("button", "small danger", "削除");
+        up.onclick = () => moveTask(task, -1);
+        dn.onclick = () => moveTask(task, 1);
+        del.onclick = () => { if (confirm(`「${task.name}」を削除しますか？`)) { state.tasks = state.tasks.filter(t => t !== task); save(); render(); } };
+        td.append(up, dn, del);
+        tr.append(td);
+      }
+      if (hide && (rowDone || expired)) return;
+      table.append(tr);
+    });
+    count.textContent = total ? ` ${done}/${total}` : "";
+    if (total && done === total) box.classList.add("allDone");
+    const wrap = el("div", "tableWrap");
+    wrap.append(table);
+    box.append(wrap);
+    root.append(box);
+  }
+  renderEditor();
+}
+
+function moveTask(task, dir) {
+  const same = state.tasks.filter(t => t.section === task.section);
+  const i = same.indexOf(task), j = i + dir;
+  if (j < 0 || j >= same.length) return;
+  const a = state.tasks.indexOf(task), b = state.tasks.indexOf(same[j]);
+  [state.tasks[a], state.tasks[b]] = [state.tasks[b], state.tasks[a]];
+  save(); render();
+}
+
+// ---------- 編集パネル ----------
+function renderEditor() {
+  const edit = $("#editMode").checked;
+  $("#editPanel").hidden = !edit;
+  if (!edit) return;
+  const box = $("#charEditor");
+  box.innerHTML = "";
+  state.chars.forEach((ch, i) => {
+    const row = el("div", "row");
+    const n = el("input"); n.value = ch.name; n.placeholder = "キャラ名";
+    const a = el("input"); a.value = ch.acct; a.placeholder = "アカウント";
+    n.onchange = () => { ch.name = n.value; save(); render(); };
+    a.onchange = () => { ch.acct = a.value; save(); render(); };
+    const del = el("button", "small danger", "削除");
+    del.onclick = () => {
+      if (!confirm(`「${ch.name}」を削除しますか？`)) return;
+      state.chars.splice(i, 1); save(); render();
+    };
+    row.append(n, a, del);
+    box.append(row);
+  });
+  const sel = $("#taskForm select[name=section]");
+  if (!sel.options.length) for (const s of state.sections) sel.append(new Option(s.name, s.id));
+}
+
+$("#addChar").onclick = () => {
+  const n = state.chars.length + 1;
+  state.chars.push({ id: newId(), name: `キャラ${n}`, acct: `垢${n}` });
+  save(); render();
+};
+$("#taskForm").onsubmit = e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  state.tasks.push({
+    id: newId(), name: f.get("name").trim(), section: f.get("section"), reset: f.get("reset"),
+    max: Math.max(1, +f.get("max") || 1), scope: f.get("scope"),
+    until: f.get("until") || undefined, note: f.get("note").trim() || undefined, off: [],
+  });
+  e.target.reset();
+  save(); render();
+};
+$("#exportBtn").onclick = () => { $("#jsonBox").value = JSON.stringify(state, null, 1); $("#jsonBox").select(); };
+$("#importBtn").onclick = () => {
+  try {
+    const s = JSON.parse($("#jsonBox").value);
+    if (!s.tasks || !s.chars) throw 0;
+    state = { ...defaults(), ...s }; save(); render();
+  } catch { alert("読み込めませんでした"); }
+};
+$("#resetDefaults").onclick = () => {
+  if (!confirm("項目を初期値に戻します（キャラとチェックは残します）")) return;
+  const d = defaults();
+  state.tasks = d.tasks; state.sections = d.sections; save(); render();
+};
+
+$("#hideDone").checked = state.hideDone;
+$("#hideDone").onchange = () => { state.hideDone = $("#hideDone").checked; save(); render(); };
+$("#editMode").onchange = render;
+
+// 期間が切り替わったら描き直す
+let lastKey = periodKey("daily") + periodKey("wed");
+setInterval(() => {
+  renderResetInfo();
+  const k = periodKey("daily") + periodKey("wed");
+  if (k !== lastKey) { lastKey = k; render(); }
+}, 30000);
+renderResetInfo();
+render();

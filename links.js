@@ -318,6 +318,13 @@ const data = [
         category: "ユーティリティ",
         links: [
             {
+                title: "マビモバ TODOリスト",
+                url: "https://rirtir.com/Utility/MabiMoTodo/",
+                desc: "複数キャラの日課・週課・物々交換・イベントを、6時更新に合わせてチェック。",
+                tags: ["マビノギモバイル", "マビモバ", "TODO", "日課", "週課"],
+                main: false,
+            },
+            {
                 title: "ポケット翻訳",
                 url: "https://rirtir.com/Utility/LocalTranslate/",
                 desc: "PLaMo 0.8Bを保存し、文章を端末内でオフライン翻訳。",

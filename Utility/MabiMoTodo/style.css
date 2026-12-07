@@ -1,0 +1,70 @@
+body{
+  padding:12px;
+  color:#222;
+  max-width:900px;
+  margin:0 auto;
+}
+header h1{margin:4px 0 8px}
+#resetInfo{
+  display:flex;flex-wrap:wrap;gap:4px 14px;
+  font-size:13px;color:#444;
+  background:#fff;border:1px solid #ddd;border-radius:8px;padding:8px 10px;
+}
+.toolbar{display:flex;gap:16px;margin:10px 0;font-size:14px}
+.toolbar label{cursor:pointer}
+
+.sec{
+  background:#fff;border:1px solid #ddd;border-radius:10px;
+  margin:12px 0;padding:6px 8px 8px;
+}
+.sec.allDone{opacity:.6}
+.sec h2{font-size:16px;margin:6px 4px}
+.secCount{font-weight:normal;color:#888;font-size:13px;margin-left:6px}
+.sec.allDone .secCount::after{content:" 完了";color:#2a8a3e}
+
+.tableWrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border-top:1px solid #eee;padding:4px}
+th{font-size:12px;color:#666;font-weight:normal}
+.charHead{min-width:56px}
+td.taskName{text-align:left;width:100%}
+.tName{font-size:14px}
+.meta{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px;align-items:center}
+.badge{font-size:11px;background:#eef2f7;color:#456;border-radius:4px;padding:0 5px}
+.badge.acct{background:#fdf0d8;color:#8a5a00}
+.badge.until{background:#fbe3e3;color:#a33}
+.note{font-size:11px;color:#888}
+tr.expired{opacity:.4}
+
+td.cell{text-align:center;white-space:nowrap}
+button.chk{
+  flex:none;width:52px;height:36px;padding:0;
+  font-size:14px;
+  background:#f2f2f2;color:#333;border:1px solid #ccc;border-radius:6px;
+}
+button.chk.part{background:#fff6d6;border-color:#e0c060}
+button.chk.done{background:#38a852;color:#fff;border-color:#2c8a42;font-weight:bold}
+td.off{color:#bbb;font-size:12px}
+
+/* 編集モード */
+body.editing td.cell{cursor:pointer}
+body.editing td.cell:hover{background:#f0f6ff}
+body.editing button.chk{pointer-events:none}
+td.ops{white-space:nowrap}
+button.small{flex:none;padding:4px 8px;font-size:13px;border-radius:6px}
+button.danger{background:#d9534f}
+
+#editPanel{
+  background:#fff;border:1px solid #ddd;border-radius:10px;padding:8px 12px 12px;margin:12px 0;
+}
+#editPanel h2{font-size:16px}
+.hint{font-size:12px;color:#777;margin:0 0 6px}
+.row{display:flex;gap:6px;margin:4px 0;flex-wrap:wrap}
+.row input{flex:1;min-width:100px;padding:6px}
+#taskForm{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px;font-size:13px}
+#taskForm label{display:flex;flex-direction:column;gap:2px}
+#taskForm .wide{grid-column:1/-1}
+#taskForm input,#taskForm select{padding:5px;font-size:14px}
+#jsonBox{width:100%;box-sizing:border-box;margin-top:6px;font-size:12px}
+
+footer{font-size:12px;color:#888;margin:20px 0}

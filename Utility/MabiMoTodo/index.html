@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マビモバ TODOリスト</title>
+<link rel="stylesheet" href="./../../css/common-style.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <h1>マビモバ TODOリスト</h1>
+  <div id="resetInfo"></div>
+  <div class="toolbar">
+    <label><input type="checkbox" id="hideDone"> 終わった行を隠す</label>
+    <label><input type="checkbox" id="editMode"> 編集モード</label>
+  </div>
+</header>
+
+<main id="lists"></main>
+
+<section id="editPanel" hidden>
+  <h2>キャラ・アカウント</h2>
+  <p class="hint">同じ「アカウント」名のキャラは、「垢共通」の項目のチェックを共有します。</p>
+  <div id="charEditor"></div>
+  <button id="addChar" class="small">キャラを追加</button>
+
+  <h2>項目を追加</h2>
+  <form id="taskForm">
+    <label>名前 <input name="name" required></label>
+    <label>区分
+      <select name="section"></select>
+    </label>
+    <label>リセット
+      <select name="reset">
+        <option value="daily">毎日 6:00</option>
+        <option value="mon">毎週 月曜 6:00</option>
+        <option value="wed">毎週 水曜 6:00</option>
+        <option value="none">リセットしない</option>
+      </select>
+    </label>
+    <label>回数 <input name="max" type="number" min="1" value="1"></label>
+    <label>範囲
+      <select name="scope">
+        <option value="char">キャラごと</option>
+        <option value="account">垢共通</option>
+      </select>
+    </label>
+    <label>期限（イベント） <input name="until" type="datetime-local"></label>
+    <label class="wide">メモ <input name="note"></label>
+    <button type="submit" class="small">追加</button>
+  </form>
+
+  <h2>データ</h2>
+  <div class="row">
+    <button id="exportBtn" class="small">書き出し（JSON）</button>
+    <button id="importBtn" class="small">読み込み</button>
+    <button id="resetDefaults" class="small danger">項目を初期値に戻す</button>
+  </div>
+  <textarea id="jsonBox" rows="6" placeholder="ここに書き出し・貼り付け"></textarea>
+</section>
+
+<footer>
+  <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。物々交換の回数は韓国版の情報で、日本版とは違うことがあります。</p>
+  <p>チェックはこの端末のブラウザに保存されます。</p>
+</footer>
+<script src="./data.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
