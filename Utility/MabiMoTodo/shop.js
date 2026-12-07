@@ -118,7 +118,7 @@ function renderShop() {
   }
   bar.append(chips);
   view.append(bar);
-  view.append(el("p", "hint", "人のアイコンを押すと、ゲーム画面のスクリーンショットから顔を切り抜いて登録できます（画像はこの端末にだけ保存）。"));
+  view.append(el("p", "hint", "人のアイコンを押すと、ゲーム画面のスクリーンショットから顔を登録・差し替えできます（この端末にだけ保存）。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const items = SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]));

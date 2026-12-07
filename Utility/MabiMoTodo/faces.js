@@ -1,6 +1,5 @@
 "use strict";
-// NPC の顔アイコン。画像は配布せず、利用者がゲーム画面から切り抜いたものをこの端末に保存する
-// （公式ガイドラインで、ゲームの画像をそのまま転載・再配布することは禁止されているため）
+// NPC の顔アイコン。faces/ の画像（faces_data.js）を使い、自分で登録した顔があればそちらを優先する
 
 function npcColor(name) {
   let h = 0;
@@ -13,9 +12,10 @@ function npcAvatar(name, size = 38) {
   const box = el("div", "avatar");
   box.style.width = box.style.height = size + "px";
   box.title = name;
-  if (faces[name]) {
+  const src = faces[name] || DEFAULT_FACES[name];
+  if (src) {
     const img = el("img");
-    img.src = faces[name];
+    img.src = src;
     img.alt = name;
     box.append(img);
   } else {
@@ -33,6 +33,7 @@ function openFaceDialog(name) {
   const dlg = $("#faceDialog");
   $("#faceName").textContent = name;
   $("#faceDelete").hidden = !state.faces?.[name];
+  $("#faceDelete").textContent = DEFAULT_FACES[name] ? "元の顔に戻す" : "消す";
   dlg.dataset.name = name;
   drawFace();
   dlg.showModal();
