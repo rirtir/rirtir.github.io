@@ -11,6 +11,7 @@ const SHOP = SHOP_ITEMS.map(it => ({
   scope: it.s,
 }));
 
+const SHOP_MIGRATE_VER = SHOP.reduce((n, it) => n + (it.old || []).length, 0);
 function shopState() {
   state.shop ||= {};
   const s = state.shop;
@@ -21,6 +22,19 @@ function shopState() {
   s.pins ||= {};
   if (s.pinOnly === undefined) s.pinOnly = true;
   s.period ||= "all";
+  // 名前を直した品は、前のIDのチェック・ピンを新しいIDへ移す
+  if (s.migrated !== SHOP_MIGRATE_VER) {
+    for (const it of SHOP) for (const o of it.old || []) {
+      for (const k of Object.keys(state.progress)) {
+        if (!k.endsWith(":" + o)) continue;
+        const nk = k.slice(0, -o.length) + it.id;
+        if (!state.progress[nk]) state.progress[nk] = state.progress[k];
+        delete state.progress[k];
+      }
+      for (const m of [s.pins, s.hidden, s.off]) if (o in m) { if (!(it.id in m)) m[it.id] = m[o]; delete m[o]; }
+    }
+    s.migrated = SHOP_MIGRATE_VER;
+  }
   s.towns = [...(s.towns || []).filter(t => SHOP_TOWNS.includes(t)), ...SHOP_TOWNS.filter(t => !(s.towns || []).includes(t))];
   return s;
 }
@@ -245,7 +259,7 @@ function itemRow(it, edit, ss, showAv) {
     const cs = el("span", "cost", "← ");
     const ci = it.c !== "ゴールド" && itemIcon(it.c);
     if (ci) cs.append(ci);
-    cs.append(document.createTextNode(`${it.c} ×${it.cq}`));
+    cs.append(document.createTextNode(it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c} ×${it.cq}`));
     meta.append(cs);
   }
   meta.append(el("span", "badge npc", ss.sort === "town" ? it.n : `${it.t}・${it.n}`));

@@ -12,7 +12,8 @@ def clean_name(t): return re.sub(r'^[0-9④QＱ@◎・]+(?=\D)','',t).strip('⑥
 frames=[]
 for r in rows:
     f=r['f']['value'] if isinstance(r['f'],dict) else r['f']
-    b=os.path.basename(f); t=int(b[1:4])+int(b[5:8])/2
+    b=os.path.basename(f)
+    t=(int(b[1:5])-1)/2 if re.match(r'f\d{4}\.',b) else int(b[1:4])+int(b[5:8])/2  # f0001.jpg は全編を2fpsで抜いたもの
     im=cv2.imread(f); L=r['lines']
     if isinstance(L,dict): L=[L]
     title=''.join(l['t'] for l in L if l['b'][1]<100 and l['b'][0]<900)

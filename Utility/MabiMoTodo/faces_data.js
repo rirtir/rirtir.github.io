@@ -12,7 +12,7 @@ const DEFAULT_FACES = {
  "ファーガス": "faces/09.webp",
  "デイアン": "faces/10.webp",
  "トレイシー": "faces/11.webp",
- "アルビン": "faces/12.webp",
+ "アルヴィン": "faces/12.webp",
  "ネリス": "faces/13.webp",
  "スチュアート": "faces/14.webp",
  "アランウェン": "faces/15.webp",
