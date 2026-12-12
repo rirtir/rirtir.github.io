@@ -175,26 +175,40 @@ function fillFind() {
   const byTown = (a, b) => townIdx(a.t) - townIdx(b.t);
   let any = false;
 
-  const dishes = allRecipes().filter(([, r]) => r.some(([k]) => k === q)).map(([d]) => d.replace(/（.*）$/, ""))
-    .filter((d, i, a) => a.indexOf(d) === i);
-  // 1. それで手に入る交換（そのまま払う＋それを使う料理で払う）
+  // 料理・加工品の名前 → 1回作るのに要る q の数
+  const per = new Map();
+  for (const [dn, r] of allRecipes()) {
+    const hit = r.find(([k]) => k === q);
+    const key = dn.replace(/（.*）$/, "");
+    if (hit && !per.has(key)) per.set(key, hit[1]);
+  }
+  const dishes = [...per.keys()];
+  // 1. それを使う料理・加工品
+  if (dishes.length) {
+    const d = sec(`${q}を使う料理・加工品`, dishes.length);
+    const row = el("div", "cRow");
+    dishes.forEach(dn => { const c = chip(dn, 0); c.lastChild.textContent = `${dn}（${q}×${fmtN(per.get(dn))}）`; row.append(c); });
+    d.append(row);
+    if (dishes.some(dn => yieldOf(dn) > 1)) d.append(el("p", "hint", "加工品は1回の加工でできる分の数です。"));
+    box.append(d); any = true;
+  }
+  // 2. それで手に入る交換（そのまま払う＋それを使う料理で払う）
   const direct = SHOP.filter(it => it.c === q).sort(byTown);
-  const via = SHOP.filter(it => dishes.includes(it.c)).sort(byTown);
+  const via = SHOP.filter(it => per.has(it.c)).sort(byTown);
   if (direct.length || via.length) {
     const d = sec(`${q}で手に入る交換`, direct.length + via.length);
     if (direct.length) d.append(list(direct));
     if (via.length) {
       d.append(el("p", "fSub", `${q}を使う料理・加工品で払う交換`));
-      d.append(list(via));
+      const ul = el("ul", "fList");
+      via.forEach(it => {
+        const li = findItemLine(it);
+        const n = crafts(it.c, it.cq) * per.get(it.c);
+        li.querySelector(".fRow").append(el("span", "fNeed", `＝ ${q} 計×${fmtN(n)}`));
+        ul.append(li);
+      });
+      d.append(ul);
     }
-    box.append(d); any = true;
-  }
-  // 2. それを使う料理
-  if (dishes.length) {
-    const d = sec(`${q}を使う料理・加工品`, dishes.length);
-    const row = el("div", "cRow");
-    dishes.forEach(dn => { const c = chip(dn, 0); c.lastChild.textContent = dn; row.append(c); });
-    d.append(row);
     box.append(d); any = true;
   }
   // 3. 料理ならレシピ
