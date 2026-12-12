@@ -317,8 +317,8 @@ function itemRow(it, edit, ss, showAv) {
   tr.append(name);
 
   let doneAll = true, cnt = 0, done = 0;
-  for (const ch of activeChars()) {
-    const td = el("td", "cell");
+  for (const ch of state.chars) {
+    const td = el("td", "cell" + (ch.off ? " charOff" : ""));
     if (off.includes(ch.id)) {
       td.classList.add("off");
       td.textContent = edit ? "対象外" : "—";
@@ -327,8 +327,8 @@ function itemRow(it, edit, ss, showAv) {
       const b = el("button", "chk");
       b.textContent = it.max > 1 ? `${v}/${it.max}` : (v ? "✓" : "");
       if (v >= it.max) b.classList.add("done");
-      else { doneAll = false; if (v > 0) b.classList.add("part"); }
-      cnt++; if (v >= it.max) done++;
+      else { if (!ch.off) doneAll = false; if (v > 0) b.classList.add("part"); }
+      if (!ch.off) { cnt++; if (v >= it.max) done++; }
       if (!edit) {
         b.onclick = () => shopClick(it, ch, v, false);
         b.oncontextmenu = e => { e.preventDefault(); shopClick(it, ch, v, true); };
@@ -403,7 +403,7 @@ function renderShop() {
   const fbox = el("div", "findBox"); fbox.id = "findBox";
   view.append(fbox);
   fillFind();
-  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。品物・材料のチップを押すと、その使い道を逆引きできます。人のアイコンを押すと、スクリーンショットから顔を登録できます。"));
+  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。品物・材料のチップを押すと、その使い道を逆引きできます。人のアイコンを押すと、スクリーンショットから顔を登録できます。表の上のキャラ名を押すと、そのキャラを灰色にして合計から外せます。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const PERIOD = { daily: ["daily"], weekly: ["mon", "wed"], once: ["none"] };
@@ -477,10 +477,10 @@ function renderShop() {
     if (gc.size) box.append(costBlock(gc, "残り:", "costLine"));
 
     const table = el("table");
-    table.style.setProperty("--n", activeChars().length + (edit ? 1 : 0));
+    table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
     const tr0 = el("tr");
     tr0.append(el("th", "taskName"));
-    for (const ch of activeChars()) tr0.append(el("th", "charHead", ch.name));
+    for (const ch of state.chars) tr0.append(charHead(ch));
     if (edit) tr0.append(el("th"));
     table.append(tr0);
     rows.forEach(r => { if (!(hideDone && r.doneAll)) table.append(r.tr); });

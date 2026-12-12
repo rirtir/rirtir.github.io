@@ -100,22 +100,17 @@ function renderResetInfo() {
 
 // オフにしたキャラは表にも合計にも出さない（チェックは消さずに残す）
 const activeChars = () => state.chars.filter(c => !c.off);
-function renderCharToggle() {
-  const box = $("#charToggle");
-  box.innerHTML = "";
-  box.append(el("span", "ctLab", "表示するキャラ:"));
-  state.chars.forEach(ch => {
-    const b = el("button", "ct" + (ch.off ? "" : " on"), ch.name);
-    b.title = ch.off ? "押すと表示・合計に入れる" : "押すと隠して合計からも外す";
-    b.onclick = () => {
-      if (!ch.off && activeChars().length <= 1) return;
-      ch.off = !ch.off; save(); render();
-    };
-    box.append(b);
-  });
+// 表の上のキャラ名。押すとオフ（灰色）にして、数え上げと合計から外す（チェックは残る）
+function charHead(ch) {
+  const th = el("th", "charHead" + (ch.off ? " charOff" : ""), ch.name);
+  th.title = ch.off ? "押すと戻す" : "押すと灰色にして合計から外す";
+  th.onclick = () => {
+    if (!ch.off && activeChars().length <= 1) return;
+    ch.off = !ch.off; save(); render();
+  };
+  return th;
 }
 function render() {
-  renderCharToggle();
   const edit = $("#editMode").checked;
   const hide = $("#hideDone").checked && !edit;
   const now = Date.now();
@@ -140,10 +135,10 @@ function render() {
     box.append(head);
 
     const table = el("table");
-    table.style.setProperty("--n", activeChars().length + (edit ? 1 : 0));
+    table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
     const tr0 = el("tr");
     tr0.append(el("th", "taskName", ""));
-    for (const ch of activeChars()) tr0.append(el("th", "charHead", ch.name));
+    for (const ch of state.chars) tr0.append(charHead(ch));
     if (edit) tr0.append(el("th"));
     table.append(tr0);
 
@@ -165,8 +160,8 @@ function render() {
       tr.append(nameTd);
 
       let rowDone = true;
-      for (const ch of activeChars()) {
-        const td = el("td", "cell");
+      for (const ch of state.chars) {
+        const td = el("td", "cell" + (ch.off ? " charOff" : ""));
         const off = task.off.includes(ch.id);
         if (off) {
           td.classList.add("off");
@@ -177,7 +172,7 @@ function render() {
           b.textContent = task.max > 1 ? `${v}/${task.max}` : (v ? "✓" : "");
           if (v >= task.max) b.classList.add("done");
           else if (v > 0) b.classList.add("part");
-          if (!expired) { total++; if (v >= task.max) done++; else rowDone = false; }
+          if (!expired && !ch.off) { total++; if (v >= task.max) done++; else rowDone = false; }
           if (!edit) {
             b.onclick = () => { setVal(task, ch, v >= task.max ? 0 : v + 1); render(); };
             b.oncontextmenu = e => { e.preventDefault(); setVal(task, ch, Math.max(0, v - 1)); render(); };
