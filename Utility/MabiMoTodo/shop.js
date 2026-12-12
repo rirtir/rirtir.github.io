@@ -51,8 +51,7 @@ function itemRow(it, edit, ss, showAv) {
   meta.append(el("span", "badge npc", ss.sort === "town" ? it.n : `${it.t}・${it.n}`));
   const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
   meta.append(el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
-  if (it.scope === "account") meta.append(el("span", "badge acct", "垢共通"));
-  if (it.u) meta.append(el("span", "badge unsure", "周期未確認"));
+  if (it.scope === "account") meta.append(el("span", "badge acct", "サーバー共通"));
   if (it.note) meta.append(el("span", "note", it.note));
   txt.append(meta);
   wrap.append(txt);
@@ -138,7 +137,7 @@ function renderShop() {
   }
   if (!ss.pinOnly) bar.append(chips);
   view.append(bar);
-  view.append(el("p", "hint", "人のアイコンを押すと、ゲーム画面のスクリーンショットから顔を登録・差し替えできます（この端末にだけ保存）。"));
+  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。人のアイコンを押すと、スクリーンショットから顔を登録できます。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const PERIOD = { daily: ["daily"], weekly: ["mon", "wed"], once: ["none"] };

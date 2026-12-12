@@ -1,5 +1,5 @@
 // 初期の項目一覧。reset: daily=毎日6:00 / mon=月曜6:00 / wed=水曜6:00 / none=リセットなし
-// scope: char=キャラごと / account=垢共通（イベント進捗はサーバー単位のものが多い）
+// scope: char=キャラごと / account=サーバー共通（イベント進捗はサーバー単位のものが多い）
 // until: イベントの終了日時（日本時間）。過ぎると「終了」に表示
 const DEFAULT_SECTIONS = [
   { id: "daily", name: "毎日（6:00更新）", reset: "daily" },
@@ -51,5 +51,5 @@ const DEFAULT_TASKS = [
   { section: "event", name: "幻影の囁き（白サキュ）", reset: "none", scope: "account", until: "2027-01-13T05:59" },
 ];
 
-// 1つのアカウントにメインとサブ5人（同じアカウント名＝「垢共通」の項目を共有）
+// 1つのアカウントにメインとサブ5人（同じアカウント名＝「サーバー共通」の項目を共有）
 const DEFAULT_CHARS = ["メイン", "サブ1", "サブ2", "サブ3", "サブ4", "サブ5"].map(name => ({ name, acct: "アカウント" }));

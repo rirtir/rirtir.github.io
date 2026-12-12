@@ -139,7 +139,7 @@ function render() {
       nameTd.append(el("div", "tName", task.name));
       const meta = el("div", "meta");
       if (task.max > 1) meta.append(el("span", "badge", `×${task.max}`));
-      if (task.scope === "account") meta.append(el("span", "badge acct", "垢共通"));
+      if (task.scope === "account") meta.append(el("span", "badge acct", "サーバー共通"));
       if (task.reset !== sec.reset && RESET_LABEL[task.reset])
         meta.append(el("span", "badge", RESET_LABEL[task.reset] + "更新"));
       if (task.until) meta.append(el("span", "badge until", expired ? "終了" : `〜${fmtDate(untilMs(task.until))}`));
