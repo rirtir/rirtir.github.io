@@ -143,3 +143,14 @@ td.cell{padding:3px 2px}
 .costTotal{margin:6px 0 10px;padding:8px 12px;border-radius:8px;background:#fff8e6;border:1px solid #f0dca8;font-size:14px}
 .costTotal b{margin-right:2px}
 .costLine{font-size:12px;color:#8a5a00;margin:2px 4px 6px}
+/* 支払い・料理の材料のチップ */
+.cRow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
+.cRow.sub{margin-top:5px;padding-top:5px;border-top:1px dashed #e6d3a3}
+.cLab{font-size:12px;color:#8a6a2a;margin-right:2px}
+.costTotal .cLab{font-size:14px;color:#333}
+.cchip{display:inline-flex;align-items:center;gap:3px;background:#fff;border:1px solid #eadcb8;border-radius:12px;padding:1px 8px 1px 2px;font-size:12px;white-space:nowrap}
+.cchip.dish{border-color:#e7b2b2;background:#fff3f3}
+.cchip .itemIcon{width:20px;height:20px;margin:0;border-radius:50%}
+.cost .itemIcon{width:16px;height:16px;margin:0 2px 0 0;border-radius:4px}
+.recipeLine{margin-top:3px}
+.recipeLine .cchip{font-size:11px;background:#fafafa;border-color:#e3e3e3}

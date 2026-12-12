@@ -48,11 +48,43 @@ function remainCost(list, ss) {
   return m;
 }
 const fmtN = n => n.toLocaleString("ja-JP");
-function costParts(m) {
-  const out = [];
-  if (m.has("ゴールド")) out.push(`${fmtN(m.get("ゴールド"))}G`);
-  for (const [k, v] of m) if (k !== "ゴールド") out.push(`${k} ×${fmtN(v)}`);
-  return out;
+const recipeOf = name => (typeof RECIPES !== "undefined" && RECIPES[name]) || null;
+
+// アイコン付きの「品名 ×数」
+function chip(name, n) {
+  const s = el("span", "cchip");
+  const ic = itemIcon(name);
+  if (ic) s.append(ic);
+  s.append(document.createTextNode(name === "ゴールド" ? `${fmtN(n)}G` : `${name} ×${fmtN(n)}`));
+  if (recipeOf(name)) s.classList.add("dish");
+  return s;
+}
+
+// 支払いに料理があれば、作るのに要る材料を合計する
+function recipeNeeds(m) {
+  const need = new Map();
+  for (const [k, v] of m) {
+    const r = recipeOf(k);
+    if (!r) continue;
+    for (const [ing, q] of r) need.set(ing, (need.get(ing) || 0) + q * v);
+  }
+  return need;
+}
+
+function costBlock(m, title, cls) {
+  const box = el("div", cls);
+  const row = el("div", "cRow");
+  if (title) row.append(el("b", "cLab", title));
+  [...m].sort((a, b) => (b[0] === "ゴールド") - (a[0] === "ゴールド")).forEach(([k, v]) => row.append(chip(k, v)));
+  box.append(row);
+  const need = recipeNeeds(m);
+  if (need.size) {
+    const r2 = el("div", "cRow sub");
+    r2.append(el("span", "cLab", "料理の材料:"));
+    [...need].sort((a, b) => b[1] - a[1]).forEach(([k, v]) => r2.append(chip(k, v)));
+    box.append(r2);
+  }
+  return box;
 }
 
 function shopClick(it, ch, v, back) {
@@ -79,7 +111,13 @@ function itemRow(it, edit, ss, showAv) {
   t1.append(document.createTextNode(it.g), el("span", "qty", ` ×${it.gq}`));
   txt.append(t1);
   const meta = el("div", "meta");
-  if (it.c) meta.append(el("span", "cost", `← ${it.c} ×${it.cq}`));
+  if (it.c) {
+    const cs = el("span", "cost", "← ");
+    const ci = it.c !== "ゴールド" && itemIcon(it.c);
+    if (ci) cs.append(ci);
+    cs.append(document.createTextNode(`${it.c} ×${it.cq}`));
+    meta.append(cs);
+  }
   meta.append(el("span", "badge npc", ss.sort === "town" ? it.n : `${it.t}・${it.n}`));
   const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
   meta.append(el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
@@ -87,6 +125,13 @@ function itemRow(it, edit, ss, showAv) {
   if (it.ok) { const b = el("span", "badge ok", "録画で確認"); b.title = `${it.ok} にゲーム画面で確かめた個数・回数・値段`; meta.append(b); }
   if (it.note) meta.append(el("span", "note", it.note));
   txt.append(meta);
+  const rcp = it.c && recipeOf(it.c);
+  if (rcp) {
+    const rl = el("div", "cRow recipeLine");
+    rl.append(el("span", "cLab", `${it.c}${it.cq > 1 ? ` ×${it.cq}` : ""}の材料:`));
+    rcp.forEach(([k, q]) => rl.append(chip(k, q * it.cq)));
+    txt.append(rl);
+  }
   wrap.append(txt);
   const pinned = !!ss.pins[it.id];
   const pin = el("button", "pin" + (pinned ? " on" : ""), pinned ? "★" : "☆");
@@ -178,12 +223,8 @@ function renderShop() {
   const items = (ss.pinOnly
     ? SHOP.filter(it => ss.pins[it.id])
     : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]))).filter(perOk);
-  const total = costParts(remainCost(items, ss));
-  if (total.length) {
-    const tl = el("div", "costTotal");
-    tl.append(el("b", null, ss.pinOnly ? "ピン止めの残り支払い" : "表示中の品の残り支払い"), document.createTextNode(`（全キャラ分）: ${total.join("・")}`));
-    view.append(tl);
-  }
+  const total = remainCost(items, ss);
+  if (total.size) view.append(costBlock(total, (ss.pinOnly ? "ピン止めの残り支払い" : "表示中の品の残り支払い") + "（全キャラ分）:", "costTotal"));
   if (ss.pinOnly && !items.length) {
     view.append(el("p", "empty", Object.keys(ss.pins).length
       ? "この更新周期のピン止めはありません。"
@@ -245,8 +286,7 @@ function renderShop() {
       sum.append(up, dn);
     }
     box.append(sum);
-    const parts = costParts(gc);
-    if (parts.length) box.append(el("div", "costLine", "残り: " + parts.join("・")));
+    if (gc.size) box.append(costBlock(gc, "残り:", "costLine"));
 
     const table = el("table");
     table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
