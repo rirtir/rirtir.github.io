@@ -20,15 +20,14 @@ function shopState() {
   s.off ||= {};
   s.pins ||= {};
   if (s.pinOnly === undefined) s.pinOnly = true;
+  s.period ||= "all";
   s.towns = [...(s.towns || []).filter(t => SHOP_TOWNS.includes(t)), ...SHOP_TOWNS.filter(t => !(s.towns || []).includes(t))];
   return s;
 }
 
 function shopClick(it, ch, v, back) {
-  let nv;
-  if (back) nv = Math.max(0, v - 1);
-  else if (it.max <= 5) nv = v >= it.max ? 0 : v + 1;
-  else nv = v >= it.max ? 0 : it.max; // 回数が多いものは1回で「買い切った」にする
+  // 左クリック1回で買い切り（もう一度で0に戻す）。右クリックで1つ減らす
+  const nv = back ? Math.max(0, v - 1) : (v >= it.max ? 0 : it.max);
   setVal(it, ch, nv);
   render();
 }
@@ -114,12 +113,19 @@ function renderShop() {
   sortSel.value = ss.sort;
   sortSel.onchange = () => { ss.sort = sortSel.value; save(); render(); };
   const pinBtn = el("div", "seg");
-  for (const [v, label] of [[true, `★ ピン止め（${Object.keys(ss.pins).length}）`], [false, "すべて"]]) {
+  for (const [v, label] of [[true, `★ ピン止め（${Object.keys(ss.pins).length}）`], [false, "全品"]]) {
     const b = el("button", ss.pinOnly === v ? "on" : "", label);
     b.onclick = () => { ss.pinOnly = v; save(); render(); };
     pinBtn.append(b);
   }
   bar.append(pinBtn);
+  const perBtn = el("div", "seg");
+  for (const [v, label] of [["all", "すべて"], ["daily", "毎日"], ["weekly", "毎週"], ["once", "1回きり"]]) {
+    const b = el("button", ss.period === v ? "on" : "", label);
+    b.onclick = () => { ss.period = v; save(); render(); };
+    perBtn.append(b);
+  }
+  bar.append(perBtn);
   const lab = el("label", null, "並び ");
   lab.append(sortSel);
   bar.append(lab);
@@ -135,11 +141,15 @@ function renderShop() {
   view.append(el("p", "hint", "人のアイコンを押すと、ゲーム画面のスクリーンショットから顔を登録・差し替えできます（この端末にだけ保存）。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
-  const items = ss.pinOnly
+  const PERIOD = { daily: ["daily"], weekly: ["mon", "wed"], once: ["none"] };
+  const perOk = it => ss.period === "all" || PERIOD[ss.period].includes(it.reset);
+  const items = (ss.pinOnly
     ? SHOP.filter(it => ss.pins[it.id])
-    : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]));
+    : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]))).filter(perOk);
   if (ss.pinOnly && !items.length) {
-    view.append(el("p", "empty", "まだピン止めした品がありません。「すべて」に切り替えて、欲しい品の ☆ を押してください。"));
+    view.append(el("p", "empty", Object.keys(ss.pins).length
+      ? "この更新周期のピン止めはありません。"
+      : "まだピン止めした品がありません。「全品」に切り替えて、欲しい品の ☆ を押してください。"));
   }
   const townIdx = t => ss.towns.indexOf(t);
   const npcOrder = new Map();
