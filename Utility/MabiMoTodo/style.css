@@ -169,3 +169,15 @@ td.cell{padding:3px 2px}
 .fLine .pin{position:static}
 .fGet{display:inline-flex;align-items:center;gap:3px;font-weight:bold}
 .fNeed{color:#b5482a;font-weight:bold}
+.fLine{flex-wrap:nowrap;gap:8px;padding:6px 0}
+.fBody{flex:1;min-width:0}
+.fRow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+.fItem{display:inline-flex;align-items:center;gap:4px;font-size:14px}
+.fItem.get{font-weight:bold}
+.fItem.dish{background:#fff3f3;border:1px solid #e7b2b2;border-radius:18px;padding:1px 8px 1px 1px}
+.fItem.link{cursor:pointer}
+.fItem.link:hover{text-decoration:underline}
+.fItem .itemIcon{width:34px;height:34px;margin:0;border-radius:6px}
+.fItem .noIcon{display:inline-block;background:#dde3ee}
+.fArrow{color:#888}
+.fSub{margin:8px 0 2px;font-size:12px;color:#7a4a4a;font-weight:bold}

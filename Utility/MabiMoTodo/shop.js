@@ -62,7 +62,16 @@ function remainCost(list, ss) {
   return m;
 }
 const fmtN = n => n.toLocaleString("ja-JP");
-const recipeOf = name => (typeof RECIPES !== "undefined" && RECIPES[name]) || null;
+// 料理（1回で1個）と加工品（1回で y 個）の材料
+const PROC = typeof PROCESS !== "undefined" ? PROCESS : {};
+const recipeOf = name => (typeof RECIPES !== "undefined" && RECIPES[name]) || PROC[name]?.m || null;
+const yieldOf = name => PROC[name]?.y || 1;
+const crafts = (name, n) => Math.ceil(n / yieldOf(name));  // n 個そろえるのに要る回数
+function allRecipes() {
+  const out = Object.entries(PROC).map(([k, v]) => [k, v.m]);
+  if (typeof RECIPES !== "undefined") out.unshift(...Object.entries(RECIPES));
+  return out;
+}
 
 // アイコン付きの「品名 ×数」
 function chip(name, n) {
@@ -83,7 +92,7 @@ function chip(name, n) {
 function findNames() {
   const set = new Set();
   SHOP.forEach(it => { set.add(it.g); if (it.c && it.c !== "ゴールド") set.add(it.c); });
-  if (typeof RECIPES !== "undefined") for (const [d, r] of Object.entries(RECIPES)) { set.add(d); r.forEach(([k]) => set.add(k)); }
+  for (const [d, r] of allRecipes()) { set.add(d); r.forEach(([k]) => set.add(k)); }
   return [...set];
 }
 
@@ -98,31 +107,39 @@ function openFind(name) {
   $("#findBox")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-// 交換1件を1行で
-function findItemLine(it, extra) {
+// 交換1件を1行で（人の顔・手に入る品・払う品のアイコンを同じ大きさで）
+function bigItem(name, n, cls) {
+  const s = el("span", "fItem" + (cls ? " " + cls : ""));
+  const ic = itemIcon(name);
+  if (ic) s.append(ic); else if (name !== "ゴールド") s.append(el("span", "itemIcon noIcon"));
+  s.append(document.createTextNode(name === "ゴールド" ? `${fmtN(n)}G` : `${name} ×${fmtN(n)}`));
+  if (name !== "ゴールド") {
+    s.classList.add("link");
+    s.title = `${name}を逆引き`;
+    s.onclick = e => { e.stopPropagation(); openFind(name); };
+  }
+  return s;
+}
+function findItemLine(it) {
   const ss = shopState();
   const li = el("li", "fLine");
+  li.append(npcAvatar(it.n, 40));
+  const body = el("div", "fBody");
+  const row = el("div", "fRow");
+  row.append(bigItem(it.g, it.gq, "get"));
+  if (it.c) { row.append(el("span", "fArrow", "←")); row.append(bigItem(it.c, it.cq, recipeOf(it.c) ? "dish" : "")); }
+  body.append(row);
+  const meta = el("div", "meta");
+  const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
+  meta.append(el("span", "badge npc", `${it.t}・${it.n}`), el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
+  if (it.scope === "account") meta.append(el("span", "badge acct", "サーバー共通"));
+  body.append(meta);
+  li.append(body);
   const pinned = !!ss.pins[it.id];
   const pin = el("button", "pin" + (pinned ? " on" : ""), pinned ? "★" : "☆");
   pin.title = pinned ? "ピンを外す" : "ピン止め";
   pin.onclick = () => { if (pinned) delete ss.pins[it.id]; else ss.pins[it.id] = true; save(); render(); };
   li.append(pin);
-  const g = el("span", "fGet");
-  const ic = itemIcon(it.g);
-  if (ic) g.append(ic);
-  g.append(document.createTextNode(`${it.g} ×${it.gq}`));
-  li.append(g);
-  if (it.c) {
-    const cs = el("span", "cost", "← ");
-    const ci = it.c !== "ゴールド" && itemIcon(it.c);
-    if (ci) cs.append(ci);
-    cs.append(document.createTextNode(it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c} ×${it.cq}`));
-    li.append(cs);
-  }
-  if (extra) li.append(el("span", "fNeed", extra));
-  const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
-  li.append(el("span", "badge npc", `${it.t}・${it.n}`), el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
-  if (it.scope === "account") li.append(el("span", "badge acct", "サーバー共通"));
   return li;
 }
 
@@ -152,57 +169,55 @@ function fillFind() {
     box.append(row);
     return;
   }
-  const sec = (title, n) => { const d = el("div", "fSec"); d.append(el("h3", null, `${title}（${n}）`)); return d; };
-  const list = items => { const ul = el("ul", "fList"); items.forEach(li => ul.append(li)); return ul; };
+  const sec = (title, n) => { const d = el("div", "fSec"); d.append(el("h3", null, n == null ? title : `${title}（${n}）`)); return d; };
+  const list = items => { const ul = el("ul", "fList"); items.forEach(it => ul.append(findItemLine(it))); return ul; };
+  const townIdx = t => ss.towns.indexOf(t);
+  const byTown = (a, b) => townIdx(a.t) - townIdx(b.t);
   let any = false;
 
-  // 料理ならレシピ
+  const dishes = allRecipes().filter(([, r]) => r.some(([k]) => k === q)).map(([d]) => d.replace(/（.*）$/, ""))
+    .filter((d, i, a) => a.indexOf(d) === i);
+  // 1. それで手に入る交換（そのまま払う＋それを使う料理で払う）
+  const direct = SHOP.filter(it => it.c === q).sort(byTown);
+  const via = SHOP.filter(it => dishes.includes(it.c)).sort(byTown);
+  if (direct.length || via.length) {
+    const d = sec(`${q}で手に入る交換`, direct.length + via.length);
+    if (direct.length) d.append(list(direct));
+    if (via.length) {
+      d.append(el("p", "fSub", `${q}を使う料理・加工品で払う交換`));
+      d.append(list(via));
+    }
+    box.append(d); any = true;
+  }
+  // 2. それを使う料理
+  if (dishes.length) {
+    const d = sec(`${q}を使う料理・加工品`, dishes.length);
+    const row = el("div", "cRow");
+    dishes.forEach(dn => { const c = chip(dn, 0); c.lastChild.textContent = dn; row.append(c); });
+    d.append(row);
+    box.append(d); any = true;
+  }
+  // 3. 料理ならレシピ
   const own = recipeOf(q);
   if (own) {
-    const d = el("div", "fSec");
-    d.append(el("h3", null, "作るのに要る材料（1個分）"));
+    const y = yieldOf(q);
+    const d = sec(y > 1 ? `作るのに要る材料（1回の加工で${y}個できる）` : "作るのに要る材料（1個分）");
     const row = el("div", "cRow");
     own.forEach(([k, n]) => row.append(chip(k, n)));
     d.append(row);
+    if (PROC[q]?.alt) d.append(el("p", "hint", PROC[q].alt));
     box.append(d); any = true;
   }
-  // そのまま払う交換
-  const direct = SHOP.filter(it => it.c === q);
-  if (direct.length) {
-    const d = sec(`${q}で払う交換`, direct.length);
-    d.append(list(direct.map(it => findItemLine(it))));
-    box.append(d); any = true;
-  }
-  // それを使う料理と、その料理で払う交換
-  const dishes = typeof RECIPES === "undefined" ? [] :
-    Object.entries(RECIPES).map(([d, r]) => [d, (r.find(([k]) => k === q) || [])[1]]).filter(([, n]) => n);
-  if (dishes.length) {
-    const d = sec(`${q}を使う料理`, dishes.length);
-    const row = el("div", "cRow");
-    dishes.sort((a, b) => b[1] - a[1]).forEach(([dn, n]) => {
-      const c = chip(dn, n);
-      c.lastChild.textContent = `${dn}（1個に${q}×${n}）`;
-      row.append(c);
-    });
-    d.append(row);
-    box.append(d); any = true;
-    const via = [];
-    dishes.forEach(([dn, n]) => SHOP.filter(it => it.c === dn).forEach(it => via.push([it, n * it.cq])));
-    if (via.length) {
-      const d2 = sec(`${q}を使う料理で払う交換`, via.length);
-      d2.append(list(via.sort((a, b) => b[1] - a[1]).map(([it, n]) => findItemLine(it, `1回で${q}×${fmtN(n)}`))));
-      box.append(d2);
-    }
-  }
-  // 手に入る店
-  const src = SHOP.filter(it => it.g === q);
+  // 4. 手に入る店
+  const src = SHOP.filter(it => it.g === q).sort(byTown);
   if (src.length) {
     const d = sec(`${q}が手に入る店`, src.length);
-    d.append(list(src.map(it => findItemLine(it))));
+    d.append(list(src));
     box.append(d); any = true;
   }
   if (!any) box.append(el("p", "hint", "このデータの中では使い道が見つかりませんでした。"));
 }
+
 
 // 支払いに料理があれば、作るのに要る材料を合計する
 function recipeNeeds(m) {
@@ -210,7 +225,8 @@ function recipeNeeds(m) {
   for (const [k, v] of m) {
     const r = recipeOf(k);
     if (!r) continue;
-    for (const [ing, q] of r) need.set(ing, (need.get(ing) || 0) + q * v);
+    const n = crafts(k, v);  // 加工品は1回で何個かできるので、回数に切り上げる
+    for (const [ing, q] of r) need.set(ing, (need.get(ing) || 0) + q * n);
   }
   return need;
 }
@@ -224,7 +240,7 @@ function costBlock(m, title, cls) {
   const need = recipeNeeds(m);
   if (need.size) {
     const r2 = el("div", "cRow sub");
-    r2.append(el("span", "cLab", "料理の材料:"));
+    r2.append(el("span", "cLab", "料理・加工品の材料:"));
     [...need].sort((a, b) => b[1] - a[1]).forEach(([k, v]) => r2.append(chip(k, v)));
     box.append(r2);
   }
@@ -272,8 +288,9 @@ function itemRow(it, edit, ss, showAv) {
   const rcp = it.c && recipeOf(it.c);
   if (rcp) {
     const rl = el("div", "cRow recipeLine");
-    rl.append(el("span", "cLab", `${it.c}${it.cq > 1 ? ` ×${it.cq}` : ""}の材料:`));
-    rcp.forEach(([k, q]) => rl.append(chip(k, q * it.cq)));
+    const n = crafts(it.c, it.cq), y = yieldOf(it.c);
+    rl.append(el("span", "cLab", `${it.c}${it.cq > 1 ? ` ×${it.cq}` : ""}の材料${y > 1 ? `（加工${n}回）` : ""}:`));
+    rcp.forEach(([k, q]) => rl.append(chip(k, q * n)));
     txt.append(rl);
   }
   wrap.append(txt);
