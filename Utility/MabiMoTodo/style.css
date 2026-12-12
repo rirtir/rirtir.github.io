@@ -154,3 +154,18 @@ td.cell{padding:3px 2px}
 .cost .itemIcon{width:16px;height:16px;margin:0 2px 0 0;border-radius:4px}
 .recipeLine{margin-top:3px}
 .recipeLine .cchip{font-size:11px;background:#fafafa;border-color:#e3e3e3}
+/* 逆引き */
+.cchip.link{cursor:pointer}
+.cchip.link:hover{border-color:#2f6fd0;background:#eef4ff}
+.findBar{display:flex;align-items:center;gap:6px;margin:6px 0}
+.findBar input{flex:1;max-width:420px;padding:6px 10px;font-size:14px;border:1px solid #bbb;border-radius:8px}
+.findBox{margin:6px 0 12px;padding:8px 12px;border-radius:8px;background:#f1f6ff;border:1px solid #c5d6f2;font-size:13px}
+.fHead{display:flex;align-items:center;gap:8px;font-size:16px}
+.fHead .itemIcon{width:28px;height:28px}
+.fHead button{margin-left:auto}
+.fSec h3{font-size:13px;margin:10px 0 4px;color:#2f4f86}
+.fList{list-style:none;margin:0;padding:0}
+.fLine{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:3px 0;border-top:1px dashed #d5e0f3}
+.fLine .pin{position:static}
+.fGet{display:inline-flex;align-items:center;gap:3px;font-weight:bold}
+.fNeed{color:#b5482a;font-weight:bold}

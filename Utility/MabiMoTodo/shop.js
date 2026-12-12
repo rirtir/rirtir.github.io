@@ -57,7 +57,137 @@ function chip(name, n) {
   if (ic) s.append(ic);
   s.append(document.createTextNode(name === "ゴールド" ? `${fmtN(n)}G` : `${name} ×${fmtN(n)}`));
   if (recipeOf(name)) s.classList.add("dish");
+  if (name !== "ゴールド") {
+    s.classList.add("link");
+    s.title = `${name}を逆引き`;
+    s.onclick = e => { e.preventDefault(); e.stopPropagation(); openFind(name); };
+  }
   return s;
+}
+
+// ---- 逆引き: 品名から、それを払う交換・それを使う料理・それで払う交換・手に入る店を探す ----
+function findNames() {
+  const set = new Set();
+  SHOP.forEach(it => { set.add(it.g); if (it.c && it.c !== "ゴールド") set.add(it.c); });
+  if (typeof RECIPES !== "undefined") for (const [d, r] of Object.entries(RECIPES)) { set.add(d); r.forEach(([k]) => set.add(k)); }
+  return [...set];
+}
+
+function openFind(name) {
+  const ss = shopState();
+  ss.find = name;
+  save();
+  if ($("#shopView").hidden) { render(); return; }
+  const inp = $("#findInput");
+  if (inp) inp.value = name;
+  fillFind();
+  $("#findBox")?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// 交換1件を1行で
+function findItemLine(it, extra) {
+  const ss = shopState();
+  const li = el("li", "fLine");
+  const pinned = !!ss.pins[it.id];
+  const pin = el("button", "pin" + (pinned ? " on" : ""), pinned ? "★" : "☆");
+  pin.title = pinned ? "ピンを外す" : "ピン止め";
+  pin.onclick = () => { if (pinned) delete ss.pins[it.id]; else ss.pins[it.id] = true; save(); render(); };
+  li.append(pin);
+  const g = el("span", "fGet");
+  const ic = itemIcon(it.g);
+  if (ic) g.append(ic);
+  g.append(document.createTextNode(`${it.g} ×${it.gq}`));
+  li.append(g);
+  if (it.c) {
+    const cs = el("span", "cost", "← ");
+    const ci = it.c !== "ゴールド" && itemIcon(it.c);
+    if (ci) cs.append(ci);
+    cs.append(document.createTextNode(it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c} ×${it.cq}`));
+    li.append(cs);
+  }
+  if (extra) li.append(el("span", "fNeed", extra));
+  const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
+  li.append(el("span", "badge npc", `${it.t}・${it.n}`), el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
+  if (it.scope === "account") li.append(el("span", "badge acct", "サーバー共通"));
+  return li;
+}
+
+function fillFind() {
+  const ss = shopState();
+  const box = $("#findBox");
+  if (!box) return;
+  box.innerHTML = "";
+  const q = (ss.find || "").trim();
+  if (!q) { box.hidden = true; return; }
+  box.hidden = false;
+  const head = el("div", "fHead");
+  const ic = itemIcon(q);
+  if (ic) head.append(ic);
+  head.append(el("b", null, q));
+  const x = el("button", "small", "閉じる");
+  x.onclick = () => { ss.find = ""; save(); $("#findInput").value = ""; fillFind(); };
+  head.append(x);
+  box.append(head);
+
+  const names = findNames();
+  if (!names.includes(q)) {
+    const cand = names.filter(n => n.includes(q)).sort((a, b) => a.length - b.length).slice(0, 30);
+    box.append(el("p", "hint", cand.length ? "候補（押すと逆引き）:" : "見つかりませんでした。"));
+    const row = el("div", "cRow");
+    cand.forEach(n => { const c = chip(n, 0); c.lastChild.textContent = n; row.append(c); });
+    box.append(row);
+    return;
+  }
+  const sec = (title, n) => { const d = el("div", "fSec"); d.append(el("h3", null, `${title}（${n}）`)); return d; };
+  const list = items => { const ul = el("ul", "fList"); items.forEach(li => ul.append(li)); return ul; };
+  let any = false;
+
+  // 料理ならレシピ
+  const own = recipeOf(q);
+  if (own) {
+    const d = el("div", "fSec");
+    d.append(el("h3", null, "作るのに要る材料（1個分）"));
+    const row = el("div", "cRow");
+    own.forEach(([k, n]) => row.append(chip(k, n)));
+    d.append(row);
+    box.append(d); any = true;
+  }
+  // そのまま払う交換
+  const direct = SHOP.filter(it => it.c === q);
+  if (direct.length) {
+    const d = sec(`${q}で払う交換`, direct.length);
+    d.append(list(direct.map(it => findItemLine(it))));
+    box.append(d); any = true;
+  }
+  // それを使う料理と、その料理で払う交換
+  const dishes = typeof RECIPES === "undefined" ? [] :
+    Object.entries(RECIPES).map(([d, r]) => [d, (r.find(([k]) => k === q) || [])[1]]).filter(([, n]) => n);
+  if (dishes.length) {
+    const d = sec(`${q}を使う料理`, dishes.length);
+    const row = el("div", "cRow");
+    dishes.sort((a, b) => b[1] - a[1]).forEach(([dn, n]) => {
+      const c = chip(dn, n);
+      c.lastChild.textContent = `${dn}（1個に${q}×${n}）`;
+      row.append(c);
+    });
+    d.append(row);
+    box.append(d); any = true;
+    const via = [];
+    dishes.forEach(([dn, n]) => SHOP.filter(it => it.c === dn).forEach(it => via.push([it, n * it.cq])));
+    if (via.length) {
+      const d2 = sec(`${q}を使う料理で払う交換`, via.length);
+      d2.append(list(via.sort((a, b) => b[1] - a[1]).map(([it, n]) => findItemLine(it, `1回で${q}×${fmtN(n)}`))));
+      box.append(d2);
+    }
+  }
+  // 手に入る店
+  const src = SHOP.filter(it => it.g === q);
+  if (src.length) {
+    const d = sec(`${q}が手に入る店`, src.length);
+    d.append(list(src.map(it => findItemLine(it))));
+    box.append(d); any = true;
+  }
+  if (!any) box.append(el("p", "hint", "このデータの中では使い道が見つかりませんでした。"));
 }
 
 // 支払いに料理があれば、作るのに要る材料を合計する
@@ -215,7 +345,20 @@ function renderShop() {
   }
   if (!ss.pinOnly) bar.append(chips);
   view.append(bar);
-  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。人のアイコンを押すと、スクリーンショットから顔を登録できます。"));
+  const fbar = el("div", "findBar");
+  const inp = el("input");
+  inp.id = "findInput"; inp.type = "search"; inp.placeholder = "逆引き: 材料・品の名前（例: リンゴ）";
+  inp.setAttribute("list", "findNames");
+  inp.value = ss.find || "";
+  inp.oninput = () => { ss.find = inp.value; save(); fillFind(); };
+  const dl = el("datalist"); dl.id = "findNames";
+  findNames().sort((a, b) => a.localeCompare(b, "ja")).forEach(n => dl.append(new Option(n)));
+  fbar.append(el("span", "cLab", "🔍"), inp, dl);
+  view.append(fbar);
+  const fbox = el("div", "findBox"); fbox.id = "findBox";
+  view.append(fbox);
+  fillFind();
+  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。品物・材料のチップを押すと、その使い道を逆引きできます。人のアイコンを押すと、スクリーンショットから顔を登録できます。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const PERIOD = { daily: ["daily"], weekly: ["mon", "wed"], once: ["none"] };
