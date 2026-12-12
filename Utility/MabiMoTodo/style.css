@@ -137,3 +137,9 @@ td.cell{padding:3px 2px}
   button.chk{width:100%;max-width:60px;height:32px}
   td.ops{grid-column:1/-1;text-align:right}
 }
+/* 品物アイコン・録画で確認・残りの支払い */
+.itemIcon{width:26px;height:26px;border-radius:6px;vertical-align:middle;margin-right:5px;background:#1d222b;object-fit:cover}
+.badge.ok{background:#e1f3e6;color:#26733f}
+.costTotal{margin:6px 0 10px;padding:8px 12px;border-radius:8px;background:#fff8e6;border:1px solid #f0dca8;font-size:14px}
+.costTotal b{margin-right:2px}
+.costLine{font-size:12px;color:#8a5a00;margin:2px 4px 6px}

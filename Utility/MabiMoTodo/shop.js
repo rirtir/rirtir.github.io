@@ -25,6 +25,36 @@ function shopState() {
   return s;
 }
 
+function itemIcon(g) {
+  const src = (typeof ITEM_ICONS !== "undefined") && (ITEM_ICONS[g] || (/スクロール/.test(g) ? ITEM_ICONS["スクロール"] : null));
+  if (!src) return null;
+  const im = el("img", "itemIcon");
+  im.src = src; im.alt = ""; im.loading = "lazy";
+  return im;
+}
+
+// まだ買っていない分の支払い（通貨・交換品ごと）。サーバー共通の品は1回分だけ数える
+function remainCost(list, ss) {
+  const m = new Map();
+  for (const it of list) {
+    if (!it.c || ss.hidden[it.id]) continue;
+    const off = ss.off[it.id] || [];
+    const chars = state.chars.filter(ch => !off.includes(ch.id));
+    const targets = it.scope === "account" ? chars.slice(0, 1) : chars;
+    let n = 0;
+    for (const ch of targets) n += Math.max(0, it.max - getVal(it, ch));
+    if (n) m.set(it.c, (m.get(it.c) || 0) + n * it.cq);
+  }
+  return m;
+}
+const fmtN = n => n.toLocaleString("ja-JP");
+function costParts(m) {
+  const out = [];
+  if (m.has("ゴールド")) out.push(`${fmtN(m.get("ゴールド"))}G`);
+  for (const [k, v] of m) if (k !== "ゴールド") out.push(`${k} ×${fmtN(v)}`);
+  return out;
+}
+
 function shopClick(it, ch, v, back) {
   // 左クリック1回で買い切り（もう一度で0に戻す）。右クリックで1つ減らす
   const nv = back ? Math.max(0, v - 1) : (v >= it.max ? 0 : it.max);
@@ -44,6 +74,8 @@ function itemRow(it, edit, ss, showAv) {
   } else wrap.append(el("div", "avatarSpace"));
   const txt = el("div");
   const t1 = el("div", "tName");
+  const ic = itemIcon(it.g);
+  if (ic) t1.append(ic);
   t1.append(document.createTextNode(it.g), el("span", "qty", ` ×${it.gq}`));
   txt.append(t1);
   const meta = el("div", "meta");
@@ -52,6 +84,7 @@ function itemRow(it, edit, ss, showAv) {
   const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
   meta.append(el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
   if (it.scope === "account") meta.append(el("span", "badge acct", "サーバー共通"));
+  if (it.ok) { const b = el("span", "badge ok", "録画で確認"); b.title = `${it.ok} にゲーム画面で確かめた個数・回数・値段`; meta.append(b); }
   if (it.note) meta.append(el("span", "note", it.note));
   txt.append(meta);
   wrap.append(txt);
@@ -137,7 +170,7 @@ function renderShop() {
   }
   if (!ss.pinOnly) bar.append(chips);
   view.append(bar);
-  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。人のアイコンを押すと、スクリーンショットから顔を登録できます。"));
+  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。人のアイコンを押すと、スクリーンショットから顔を登録できます。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const PERIOD = { daily: ["daily"], weekly: ["mon", "wed"], once: ["none"] };
@@ -145,6 +178,12 @@ function renderShop() {
   const items = (ss.pinOnly
     ? SHOP.filter(it => ss.pins[it.id])
     : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]))).filter(perOk);
+  const total = costParts(remainCost(items, ss));
+  if (total.length) {
+    const tl = el("div", "costTotal");
+    tl.append(el("b", null, ss.pinOnly ? "ピン止めの残り支払い" : "表示中の品の残り支払い"), document.createTextNode(`（全キャラ分）: ${total.join("・")}`));
+    view.append(tl);
+  }
   if (ss.pinOnly && !items.length) {
     view.append(el("p", "empty", Object.keys(ss.pins).length
       ? "この更新周期のピン止めはありません。"
@@ -192,6 +231,7 @@ function renderShop() {
     });
     h.append(per);
     sum.append(h);
+    const gc = remainCost(g.items, ss);
     if (edit && g.town) {
       const up = el("button", "small", "▲"), dn = el("button", "small", "▼");
       const mv = d => e => {
@@ -205,6 +245,8 @@ function renderShop() {
       sum.append(up, dn);
     }
     box.append(sum);
+    const parts = costParts(gc);
+    if (parts.length) box.append(el("div", "costLine", "残り: " + parts.join("・")));
 
     const table = el("table");
     table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));

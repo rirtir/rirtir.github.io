@@ -1,4 +1,4 @@
-// NPCの顔（ゲーム画面から切り抜き。クリステルは公式サイトのキャラクター紹介から）
+// NPCの顔（ゲーム画面から切り抜き。バルター・グリニス・エヴァンは作者のゲーム録画から。クリステルは公式サイトのキャラクター紹介から）
 const DEFAULT_FACES = {
  "ラサ": "faces/00.webp",
  "レイナルド": "faces/01.webp",
@@ -37,5 +37,6 @@ const DEFAULT_FACES = {
  "エイレン": "faces/34.webp",
  "ショーン": "faces/35.webp",
  "セイマス": "faces/36.webp",
- "クリステル": "faces/37.webp"
+ "クリステル": "faces/37.webp",
+ "エヴァン": "faces/38.webp"
 };
