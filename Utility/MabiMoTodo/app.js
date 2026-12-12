@@ -98,7 +98,24 @@ function renderResetInfo() {
   $("#resetInfo").innerHTML = parts.join("");
 }
 
+// オフにしたキャラは表にも合計にも出さない（チェックは消さずに残す）
+const activeChars = () => state.chars.filter(c => !c.off);
+function renderCharToggle() {
+  const box = $("#charToggle");
+  box.innerHTML = "";
+  box.append(el("span", "ctLab", "表示するキャラ:"));
+  state.chars.forEach(ch => {
+    const b = el("button", "ct" + (ch.off ? "" : " on"), ch.name);
+    b.title = ch.off ? "押すと表示・合計に入れる" : "押すと隠して合計からも外す";
+    b.onclick = () => {
+      if (!ch.off && activeChars().length <= 1) return;
+      ch.off = !ch.off; save(); render();
+    };
+    box.append(b);
+  });
+}
 function render() {
+  renderCharToggle();
   const edit = $("#editMode").checked;
   const hide = $("#hideDone").checked && !edit;
   const now = Date.now();
@@ -123,10 +140,10 @@ function render() {
     box.append(head);
 
     const table = el("table");
-    table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
+    table.style.setProperty("--n", activeChars().length + (edit ? 1 : 0));
     const tr0 = el("tr");
     tr0.append(el("th", "taskName", ""));
-    for (const ch of state.chars) tr0.append(el("th", "charHead", ch.name));
+    for (const ch of activeChars()) tr0.append(el("th", "charHead", ch.name));
     if (edit) tr0.append(el("th"));
     table.append(tr0);
 
@@ -148,7 +165,7 @@ function render() {
       tr.append(nameTd);
 
       let rowDone = true;
-      for (const ch of state.chars) {
+      for (const ch of activeChars()) {
         const td = el("td", "cell");
         const off = task.off.includes(ch.id);
         if (off) {

@@ -53,7 +53,7 @@ function remainCost(list, ss) {
   for (const it of list) {
     if (!it.c || ss.hidden[it.id]) continue;
     const off = ss.off[it.id] || [];
-    const chars = state.chars.filter(ch => !off.includes(ch.id));
+    const chars = activeChars().filter(ch => !off.includes(ch.id));
     const targets = it.scope === "account" ? chars.slice(0, 1) : chars;
     let n = 0;
     for (const ch of targets) n += Math.max(0, it.max - getVal(it, ch));
@@ -317,7 +317,7 @@ function itemRow(it, edit, ss, showAv) {
   tr.append(name);
 
   let doneAll = true, cnt = 0, done = 0;
-  for (const ch of state.chars) {
+  for (const ch of activeChars()) {
     const td = el("td", "cell");
     if (off.includes(ch.id)) {
       td.classList.add("off");
@@ -412,7 +412,7 @@ function renderShop() {
     ? SHOP.filter(it => ss.pins[it.id])
     : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]))).filter(perOk);
   const total = remainCost(items, ss);
-  if (total.size) view.append(costBlock(total, (ss.pinOnly ? "ピン止めの残り支払い" : "表示中の品の残り支払い") + "（全キャラ分）:", "costTotal"));
+  if (total.size) view.append(costBlock(total, (ss.pinOnly ? "ピン止めの残り支払い" : "表示中の品の残り支払い") + "（表示中のキャラ分）:", "costTotal"));
   if (ss.pinOnly && !items.length) {
     view.append(el("p", "empty", Object.keys(ss.pins).length
       ? "この更新周期のピン止めはありません。"
@@ -450,7 +450,7 @@ function renderShop() {
     if (box.classList.contains("current")) h.append(el("span", "here", "いまここ"));
     // キャラごとの進み具合
     const per = el("span", "perChar");
-    state.chars.forEach(ch => {
+    activeChars().forEach(ch => {
       let c = 0, d = 0;
       g.items.forEach(it => {
         if ((ss.off[it.id] || []).includes(ch.id) || ss.hidden[it.id]) return;
@@ -477,10 +477,10 @@ function renderShop() {
     if (gc.size) box.append(costBlock(gc, "残り:", "costLine"));
 
     const table = el("table");
-    table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
+    table.style.setProperty("--n", activeChars().length + (edit ? 1 : 0));
     const tr0 = el("tr");
     tr0.append(el("th", "taskName"));
-    for (const ch of state.chars) tr0.append(el("th", "charHead", ch.name));
+    for (const ch of activeChars()) tr0.append(el("th", "charHead", ch.name));
     if (edit) tr0.append(el("th"));
     table.append(tr0);
     rows.forEach(r => { if (!(hideDone && r.doneAll)) table.append(r.tr); });
