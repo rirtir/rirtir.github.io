@@ -240,3 +240,14 @@ button.itemTile:hover{background:#eef4ff;border-color:#2f6fd0}
 .wCost{color:#8a6a2a}
 .wMake{color:#2f6fd0;cursor:pointer;font-weight:bold}
 .wMore,.wNone{color:#999}
+
+/* 目次（街・種類へ飛ぶ）: 画面の上に出しっぱなし */
+nav.toc{position:sticky;top:0;z-index:5;display:flex;gap:5px;overflow-x:auto;padding:6px 4px;margin:8px -4px 0;
+  background:#f5f7fa;border-bottom:1px solid #dde2ea;scrollbar-width:thin}
+button.tocLink{flex:none;padding:4px 10px;font-size:13px;border-radius:14px;background:#fff;color:#2f4f80;border:1px solid #c6ccd6;white-space:nowrap}
+button.tocLink.cur{border-color:#2f6fd0;border-width:2px}
+button.tocLink.vis{background:#2f6fd0;color:#fff;border-color:#2f6fd0}
+button.tocLink.done{color:#8a9;border-style:dashed}
+button.tocLink.done::after{content:" ✓"}
+details.shopSec{scroll-margin-top:48px}
+button.tocLink.vis.done{color:#fff}

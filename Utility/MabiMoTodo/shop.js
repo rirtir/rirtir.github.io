@@ -35,7 +35,8 @@ function shopState() {
     }
     s.migrated = SHOP_MIGRATE_VER;
   }
-  s.towns = [...(s.towns || []).filter(t => SHOP_TOWNS.includes(t)), ...SHOP_TOWNS.filter(t => !(s.towns || []).includes(t))];
+  s.towns = (s.towns || []).map(t => t === "ドゥガルドアイル" ? "トゥガルドアイル" : t);  // 街の名前の誤りを直した
+  s.towns = [...s.towns.filter(t => SHOP_TOWNS.includes(t)), ...SHOP_TOWNS.filter(t => !(s.towns || []).includes(t))];
   return s;
 }
 
@@ -347,6 +348,9 @@ function renderShop() {
   }
 
   let current = null;
+  // 目次: 街（または種類）の名前を押すとそこへ飛ぶ。画面の上に出しっぱなしにする
+  const toc = el("nav", "toc");
+  const tocLinks = [];
   groups.forEach((g, gi) => {
     if (!g.items.length) return;
     const rows = g.items.map((it, i) => {
@@ -402,5 +406,28 @@ function renderShop() {
     wrap.append(table);
     box.append(wrap);
     view.append(box);
+    const a = el("button", "tocLink" + (complete ? " done" : "") + (box.classList.contains("current") ? " cur" : ""), g.name);
+    a.onclick = () => { box.open = true; box.scrollIntoView({ behavior: "smooth", block: "start" }); };
+    tocLinks.push([a, box]);
   });
+  if (tocLinks.length > 1) {
+    toc.append(...tocLinks.map(([a]) => a));
+    tocLinks[0][1].before(toc);
+  }
+  tocSpy = tocLinks;
+  spyToc();
 }
+// 目次: いま画面に出ている街（種類）の名前を色付けする
+let tocSpy = [];
+function spyToc() {
+  if (!tocSpy.length || !tocSpy[0][1].isConnected) return;
+  const navH = (document.querySelector("nav.toc")?.offsetHeight || 0) + 8;
+  let cur = tocSpy[0];
+  for (const t of tocSpy) if (t[1].getBoundingClientRect().top <= navH + 4) cur = t;
+  for (const t of tocSpy) t[0].classList.toggle("vis", t === cur);
+  if (cur[0].classList.contains("vis")) {
+    const nav = cur[0].parentElement, a = cur[0];
+    if (a.offsetLeft < nav.scrollLeft || a.offsetLeft + a.offsetWidth > nav.scrollLeft + nav.clientWidth) nav.scrollLeft = a.offsetLeft - 8;
+  }
+}
+addEventListener("scroll", () => requestAnimationFrame(spyToc), { passive: true });
