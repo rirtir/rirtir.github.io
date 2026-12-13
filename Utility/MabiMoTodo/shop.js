@@ -268,6 +268,19 @@ function shopClick(it, ch, v, back) {
   render();
 }
 
+// その品で払える交換の数（料理・加工品の材料として使う分も含む）
+let USE_CNT = null;
+function useCount(g) {
+  if (!USE_CNT) {
+    USE_CNT = new Map();
+    for (const x of SHOP) {
+      if (!x.c || x.c === "ゴールド") continue;
+      const names = new Set([x.c, ...(recipeOf(x.c) || []).map(([k]) => k)]);
+      for (const n of names) USE_CNT.set(n, (USE_CNT.get(n) || 0) + 1);
+    }
+  }
+  return USE_CNT.get(g) || 0;
+}
 function itemRow(it, edit, ss, showAv) {
   const tr = el("tr");
   const off = ss.off[it.id] || [];
@@ -280,9 +293,15 @@ function itemRow(it, edit, ss, showAv) {
   } else wrap.append(el("div", "avatarSpace"));
   const txt = el("div");
   const t1 = el("div", "tName");
+  const gl = el("span", "findLink");
   const ic = itemIcon(it.g);
-  if (ic) t1.append(ic);
-  t1.append(document.createTextNode(it.g), el("span", "qty", ` ×${it.gq}`));
+  if (ic) gl.append(ic);
+  gl.append(document.createTextNode(it.g));
+  gl.title = `${it.g}の使い道を調べる`;
+  gl.onclick = e => { e.stopPropagation(); openFind(it.g); };
+  t1.append(gl, el("span", "qty", ` ×${it.gq}`));
+  const uses = useCount(it.g);
+  if (uses) t1.append(el("span", "useCnt", `交換に使える ${uses}`));
   txt.append(t1);
   const meta = el("div", "meta");
   if (it.c) {
@@ -290,6 +309,11 @@ function itemRow(it, edit, ss, showAv) {
     const ci = it.c !== "ゴールド" && itemIcon(it.c);
     if (ci) cs.append(ci);
     cs.append(document.createTextNode(it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c} ×${it.cq}`));
+    if (it.c !== "ゴールド") {
+      cs.classList.add("findLink");
+      cs.title = `${it.c}の使い道・手に入る所を調べる`;
+      cs.onclick = e => { e.stopPropagation(); openFind(it.c); };
+    }
     meta.append(cs);
   }
   meta.append(el("span", "badge npc", ss.sort === "town" ? it.n : `${it.t}・${it.n}`));
@@ -403,7 +427,7 @@ function renderShop() {
   const fbox = el("div", "findBox"); fbox.id = "findBox";
   view.append(fbox);
   fillFind();
-  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。品物・材料のチップを押すと、その使い道を逆引きできます。人のアイコンを押すと、スクリーンショットから顔を登録できます。表の上のキャラ名を押すと、そのキャラを灰色にして合計から外せます。"));
+  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。品名や払う品、材料のチップを押すと、その使い道（どの交換に使えるか）と手に入る所を調べられます。人のアイコンを押すと、スクリーンショットから顔を登録できます。表の上のキャラ名を押すと、そのキャラを灰色にして合計から外せます。"));
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const PERIOD = { daily: ["daily"], weekly: ["mon", "wed"], once: ["none"] };

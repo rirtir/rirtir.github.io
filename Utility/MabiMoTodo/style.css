@@ -187,3 +187,8 @@ th.charHead{cursor:pointer;user-select:none}
 th.charHead:hover{text-decoration:underline}
 th.charHead.charOff{color:#aaa;text-decoration:line-through}
 td.charOff{opacity:.3;pointer-events:none}
+
+/* 一覧の品名・払う品を押して逆引き */
+.findLink{cursor:pointer}
+.findLink:hover{text-decoration:underline;color:#1d4fa8}
+.useCnt{margin-left:6px;font-size:11px;font-weight:normal;color:#1d4fa8;background:#e8f1ff;border-radius:8px;padding:0 6px;vertical-align:middle}
