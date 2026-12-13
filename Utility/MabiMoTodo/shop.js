@@ -40,7 +40,7 @@ function shopState() {
 }
 
 // アイコンを差し替えたら上げる（ブラウザに残った古い画像を読み直させる）
-const ICON_VER = "20261213k";
+const ICON_VER = "20261213l";
 function itemIcon(g) {
   const src = (typeof ITEM_ICONS !== "undefined") && (ITEM_ICONS[g] || (/スクロール/.test(g) ? ITEM_ICONS["スクロール"] : null));
   if (!src) return null;
@@ -65,7 +65,8 @@ function remainCost(list, ss) {
 }
 const fmtN = n => n.toLocaleString("ja-JP");
 // 料理（1回で1個）と加工品（1回で y 個）の材料
-const PROC = typeof PROCESS !== "undefined" ? PROCESS : {};
+const PROC = { ...(typeof PROCESS !== "undefined" ? PROCESS : {}), ...(typeof CRAFT !== "undefined" ? CRAFT : {}) };
+const baseName = d => PROC[d]?.of || d;  // 別の作り方（アイアンインゴット（鉄鉱）など）は元の品にまとめる
 const recipeOf = name => (typeof RECIPES !== "undefined" && RECIPES[name]) || PROC[name]?.m || null;
 const yieldOf = name => PROC[name]?.y || 1;
 const crafts = (name, n) => Math.ceil(n / yieldOf(name));  // n 個そろえるのに要る回数

@@ -5,15 +5,16 @@
 // ---- 分類 ----
 const ITEM_MAJORS = ["加工品", "料理", "材料", "強化", "消耗品", "デコ・設計図", "交換用の品", "通貨", "その他"];
 const CURRENCIES = new Set(["ハートトークン", "魔物退治の証", "グラスギブネンの証", "昇級結晶（赤）", "昇級結晶（紫）", "クラスマスターメダル"]);
+const BUGS_EXTRA = new Set(["白氷コガネムシ"]);
 const FISH = new Set(["ブリフネ鯉", "銀鮒", "虹色マス", "アユ", "サバ", "サケ", "ナマズ", "スズキ", "真愛魚", "闇の幽霊魚", "チョウチンアンコウ"]);
 const DISH_EXTRA = new Set(["ケイティンの特製全粒粉パン", "グリニスの手作りケーキ", "グリニスのアップルミルクティー", "チーズパン", "エッグサンドイッチ", "ポテトスープ", "健康ドリンク"]);
 // 小分類の並び
 const ITEM_SUBS = {
-  加工品: ["金属", "木材", "革", "生地・シルク", "キノコのエキス", "食材の加工品"],
+  加工品: ["金属", "木材", "革", "生地・シルク", "ポーションの材料", "食材の加工品"],
   料理: ["料理"],
   材料: ["鉱石", "丸太・樹液", "生皮", "羊毛・糸", "キノコ・草花", "虫", "魚", "食材", "そのほかの材料"],
   強化: ["強化"],
-  消耗品: ["消耗品"],
+  消耗品: ["消耗品", "キャンプファイア"],
   "デコ・設計図": ["設計図", "デコ"],
   交換用の品: ["交換用の品"],
   通貨: ["通貨"],
@@ -34,7 +35,7 @@ function catalog() {
     if (it.c && it.c !== "ゴールド") get(it.c).uses.push(it);
   }
   for (const [d, r] of allRecipes()) {
-    const base = d.replace(/（.*）$/, "");
+    const base = baseName(d);
     const x = get(base);
     if (!x.madeOf) x.madeOf = r;
     for (const [m, q] of r) {
@@ -53,12 +54,18 @@ function classify(x) {
   const barterOnly = x.src.length && x.src.every(it => it.c && it.c !== "ゴールド");
   if (CURRENCIES.has(n)) return ["通貨", "通貨"];
   if (/スクロール（/.test(n)) return ["その他", "掲示板のスクロール"];
+  if (typeof CRAFT !== "undefined" && CRAFT[n]) {
+    if (/秘薬|ポーション|包帯/.test(n)) return ["消耗品", "消耗品"];
+    if (/キャンプファイア/.test(n)) return ["消耗品", "キャンプファイア"];
+    if (n === "釘") return ["材料", "そのほかの材料"];
+    return ["その他", "その他"];
+  }
   if (PROC[n] || /エキス$/.test(n)) {
     if (/インゴット/.test(n)) return ["加工品", "金属"];
     if (/木材/.test(n)) return ["加工品", "木材"];
     if (/^(上級|最上級)?革\+?$/.test(n)) return ["加工品", "革"];
     if (/生地|シルク/.test(n)) return ["加工品", "生地・シルク"];
-    if (/エキス/.test(n)) return ["加工品", "キノコのエキス"];
+    if (/エキス|胞子|の粉$|結晶$|起爆剤|封印された/.test(n)) return ["加工品", "ポーションの材料"];
     return ["加工品", "食材の加工品"];
   }
   if ((typeof RECIPES !== "undefined" && RECIPES[n]) || DISH_EXTRA.has(n)) return ["料理", "料理"];
@@ -68,9 +75,9 @@ function classify(x) {
   if (/生皮|タンニン/.test(n)) return ["材料", "生皮"];
   if (/羊毛\+?$|クモの糸/.test(n)) return ["材料", "羊毛・糸"];
   if (FISH.has(n)) return ["材料", "魚"];
-  if (/ホタル|チョウ$|ムシ$|幼虫|蜜蝋/.test(n)) return ["材料", "虫"];
-  if (/胞子|キノコ$|キノコの粉|花の粉|ハーブ$|草\+?$|フラワー|花$|モス$|ラベンダー/.test(n) && n !== "ハーブ") return ["材料", "キノコ・草花"];
-  if (/マナストーン|毒袋|風$/.test(n)) return ["材料", "そのほかの材料"];
+  if (/ホタル|チョウ$|ムシ$|幼虫|蜜蝋/.test(n) || BUGS_EXTRA.has(n)) return ["材料", "虫"];
+  if (/胞子|キノコ$|キノコの粉|花の粉|ハーブ$|草\+?$|フラワー|花$|モス$|ラベンダー|ネバネバ草|苔$/.test(n) && n !== "ハーブ") return ["材料", "キノコ・草花"];
+  if (/マナストーン|毒袋|風$|粘土|石ころ|木の枝|魔力が宿る石|怒りの破片|巻き貝|共鳴板/.test(n)) return ["材料", "そのほかの材料"];
   if (cats.has("強化")) return ["強化", "強化"];
   if (cats.has("消耗品")) return ["消耗品", "消耗品"];
   if (cats.has("設計図")) return ["デコ・設計図", "設計図"];
@@ -133,7 +140,7 @@ function renderItems() {
 function sortItems(xs) {
   const rank = n => (/最上級/.test(n) ? 4 : /上級/.test(n) ? 2 : 0) + (/\+$/.test(n) ? 1 : 0);
   const order = new Map();
-  allRecipes().forEach(([d], i) => { const b = d.replace(/（.*）$/, ""); if (!order.has(b)) order.set(b, i); });
+  allRecipes().forEach(([d], i) => { const b = baseName(d); if (!order.has(b)) order.set(b, i); });
   return xs.sort((a, b) =>
     (order.has(a.name) && order.has(b.name) ? order.get(a.name) - order.get(b.name) : 0) ||
     rank(a.name) - rank(b.name) || a.name.localeCompare(b.name, "ja"));
