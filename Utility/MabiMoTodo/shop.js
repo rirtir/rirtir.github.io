@@ -39,11 +39,13 @@ function shopState() {
   return s;
 }
 
+// アイコンを差し替えたら上げる（ブラウザに残った古い画像を読み直させる）
+const ICON_VER = "20261213k";
 function itemIcon(g) {
   const src = (typeof ITEM_ICONS !== "undefined") && (ITEM_ICONS[g] || (/スクロール/.test(g) ? ITEM_ICONS["スクロール"] : null));
   if (!src) return null;
   const im = el("img", "itemIcon");
-  im.src = src; im.alt = ""; im.loading = "lazy";
+  im.src = src + "?v=" + ICON_VER; im.alt = ""; im.loading = "lazy";
   return im;
 }
 
