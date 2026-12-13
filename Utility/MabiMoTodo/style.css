@@ -251,3 +251,16 @@ button.tocLink.done{color:#8a9;border-style:dashed}
 button.tocLink.done::after{content:" ✓"}
 details.shopSec{scroll-margin-top:48px}
 button.tocLink.vis.done{color:#fff}
+
+/* ピン止めした品に要るもの（全部） */
+.needList h2{font-size:16px}
+.needGroup{display:flex;gap:8px;align-items:flex-start;padding:6px 2px;border-top:1px solid #eee}
+.needLab{flex:none;width:9em;font-size:13px;color:#555;padding-top:3px;display:flex;gap:6px;align-items:baseline}
+.needSub{font-size:11px;color:#888}
+.needGroup.cont{border-top:1px dashed #f0f0f0}
+.needItems{display:flex;flex-wrap:wrap;gap:5px}
+.needGroup.g-料理{background:#fff6ec;border-radius:8px}
+.needGroup.g-料理 .needLab{color:#b45f06}
+.needLeft{font-size:11px;color:#a33;margin-left:4px}
+.cchip.got{opacity:.45;text-decoration:line-through}
+@media (max-width:700px){.needGroup{flex-direction:column;gap:3px}.needLab{width:auto}.needGroup.cont .needLab:empty{display:none}}
