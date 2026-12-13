@@ -121,7 +121,10 @@ function render() {
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   root.hidden = tab !== "todo";
   $("#shopView").hidden = tab !== "shop";
+  $("#itemView").hidden = tab !== "items";
+  $("#toolbar").style.display = tab === "items" ? "none" : "";
   $("#taskAdd").hidden = tab !== "todo";
+  if (tab === "items") { $("#editPanel").hidden = true; if (!$("#itemView").childElementCount) renderItems(); return; }
   if (tab === "shop") { renderShop(); renderEditor(); return; }
 
   for (const sec of state.sections) {

@@ -192,3 +192,51 @@ td.charOff{opacity:.3;pointer-events:none}
 .findLink{cursor:pointer}
 .findLink:hover{text-decoration:underline;color:#1d4fa8}
 .useCnt{margin-left:6px;font-size:11px;font-weight:normal;color:#1d4fa8;background:#e8f1ff;border-radius:8px;padding:0 6px;vertical-align:middle}
+
+/* 使い方（たたむ） */
+details.help{font-size:12px;color:#666;margin:4px 0 8px}
+details.help summary{cursor:pointer;color:#2f6fd0;width:max-content}
+details.help p{margin:3px 0 3px 12px}
+/* 一覧の材料（料理・加工品で払う交換） */
+.recipeLine{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:center;margin-top:2px;font-size:11px;color:#777}
+.recipeLine .cLab{font-size:11px;color:#999;margin-right:0}
+.rMat{display:inline-flex;align-items:center;gap:2px}
+.rMat .itemIcon{width:16px;height:16px;margin:0;border-radius:4px}
+
+/* アイテムタブ */
+#itemView{margin-top:10px}
+.itemBar input{width:100%;max-width:420px;box-sizing:border-box;padding:7px 10px;font-size:14px;border:1px solid #bbb;border-radius:8px}
+.majorChips{margin:10px 0 4px}
+.itemSec{background:#fff;border:1px solid #ddd;border-radius:10px;margin:10px 0;padding:6px 10px 10px}
+.itemSec h3{font-size:14px;margin:4px 2px 8px;color:#445}
+.itemGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
+button.itemTile{display:flex;align-items:center;gap:8px;padding:5px 8px;background:#f7f9fc;color:#222;border:1px solid #e3e8f0;border-radius:8px;text-align:left;font-size:13px;width:auto;margin:0}
+button.itemTile:hover{background:#eef4ff;border-color:#2f6fd0}
+.itemTile .itemIcon{width:34px;height:34px;margin:0;flex:none}
+.itemTile .noIcon{display:inline-block;background:#dde3ee}
+.itTxt{display:flex;flex-direction:column;min-width:0}
+.itName{line-height:1.25;word-break:break-all}
+.itHow{font-size:10px;color:#8a93a3}
+
+/* 品物の詳細 */
+#itemDialog{width:min(640px,94vw);max-height:88vh;border:none;border-radius:12px;padding:12px 16px 16px;box-sizing:border-box}
+#itemDialog::backdrop{background:rgba(0,0,0,.35)}
+.idHead{display:flex;align-items:center;gap:10px}
+.idHead>.itemIcon{width:44px;height:44px;margin:0}
+.idHead>.noIcon{display:inline-block;background:#dde3ee}
+.idTitle{display:flex;flex-direction:column;flex:1;min-width:0}
+.idTitle b{font-size:17px}
+.idCat{font-size:11px;color:#889}
+.idClose{margin-left:auto}
+.idTabs{margin:10px 0 4px;width:max-content}
+.idTabs button:disabled{color:#bbb;cursor:default}
+.idBody h3{font-size:13px;margin:12px 0 4px;color:#2f4f86}
+.matList{list-style:none;margin:0;padding:0}
+.matLine{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:6px 0;border-top:1px dashed #d5e0f3}
+.matLine .fItem{min-width:170px}
+.matWhere{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:#555;flex:1}
+.wSrc{display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.wSrc .avatar{box-shadow:none}
+.wCost{color:#8a6a2a}
+.wMake{color:#2f6fd0;cursor:pointer;font-weight:bold}
+.wMore,.wNone{color:#999}

@@ -83,28 +83,9 @@ function chip(name, n) {
   if (name !== "ゴールド") {
     s.classList.add("link");
     s.title = `${name}を逆引き`;
-    s.onclick = e => { e.preventDefault(); e.stopPropagation(); openFind(name); };
+    s.onclick = e => { e.preventDefault(); e.stopPropagation(); openItem(name); };
   }
   return s;
-}
-
-// ---- 逆引き: 品名から、それを払う交換・それを使う料理・それで払う交換・手に入る店を探す ----
-function findNames() {
-  const set = new Set();
-  SHOP.forEach(it => { set.add(it.g); if (it.c && it.c !== "ゴールド") set.add(it.c); });
-  for (const [d, r] of allRecipes()) { set.add(d); r.forEach(([k]) => set.add(k)); }
-  return [...set];
-}
-
-function openFind(name) {
-  const ss = shopState();
-  ss.find = name;
-  save();
-  if ($("#shopView").hidden) { render(); return; }
-  const inp = $("#findInput");
-  if (inp) inp.value = name;
-  fillFind();
-  $("#findBox")?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 // 交換1件を1行で（人の顔・手に入る品・払う品のアイコンを同じ大きさで）
@@ -116,7 +97,7 @@ function bigItem(name, n, cls) {
   if (name !== "ゴールド") {
     s.classList.add("link");
     s.title = `${name}を逆引き`;
-    s.onclick = e => { e.stopPropagation(); openFind(name); };
+    s.onclick = e => { e.stopPropagation(); openItem(name); };
   }
   return s;
 }
@@ -129,109 +110,11 @@ function findItemLine(it) {
   row.append(bigItem(it.g, it.gq, "get"));
   if (it.c) { row.append(el("span", "fArrow", "←")); row.append(bigItem(it.c, it.cq, recipeOf(it.c) ? "dish" : "")); }
   body.append(row);
-  const meta = el("div", "meta");
-  const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
-  meta.append(el("span", "badge npc", `${it.t}・${it.n}`), el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
-  if (it.scope === "account") meta.append(el("span", "badge acct", "サーバー共通"));
-  body.append(meta);
+  body.append(lineMeta(it));
   li.append(body);
-  const pinned = !!ss.pins[it.id];
-  const pin = el("button", "pin" + (pinned ? " on" : ""), pinned ? "★" : "☆");
-  pin.title = pinned ? "ピンを外す" : "ピン止め";
-  pin.onclick = () => { if (pinned) delete ss.pins[it.id]; else ss.pins[it.id] = true; save(); render(); };
-  li.append(pin);
+  li.append(pinButton(it, ss));
   return li;
 }
-
-function fillFind() {
-  const ss = shopState();
-  const box = $("#findBox");
-  if (!box) return;
-  box.innerHTML = "";
-  const q = (ss.find || "").trim();
-  if (!q) { box.hidden = true; return; }
-  box.hidden = false;
-  const head = el("div", "fHead");
-  const ic = itemIcon(q);
-  if (ic) head.append(ic);
-  head.append(el("b", null, q));
-  const x = el("button", "small", "閉じる");
-  x.onclick = () => { ss.find = ""; save(); $("#findInput").value = ""; fillFind(); };
-  head.append(x);
-  box.append(head);
-
-  const names = findNames();
-  if (!names.includes(q)) {
-    const cand = names.filter(n => n.includes(q)).sort((a, b) => a.length - b.length).slice(0, 30);
-    box.append(el("p", "hint", cand.length ? "候補（押すと逆引き）:" : "見つかりませんでした。"));
-    const row = el("div", "cRow");
-    cand.forEach(n => { const c = chip(n, 0); c.lastChild.textContent = n; row.append(c); });
-    box.append(row);
-    return;
-  }
-  const sec = (title, n) => { const d = el("div", "fSec"); d.append(el("h3", null, n == null ? title : `${title}（${n}）`)); return d; };
-  const list = items => { const ul = el("ul", "fList"); items.forEach(it => ul.append(findItemLine(it))); return ul; };
-  const townIdx = t => ss.towns.indexOf(t);
-  const byTown = (a, b) => townIdx(a.t) - townIdx(b.t);
-  let any = false;
-
-  // 料理・加工品の名前 → 1回作るのに要る q の数
-  const per = new Map();
-  for (const [dn, r] of allRecipes()) {
-    const hit = r.find(([k]) => k === q);
-    const key = dn.replace(/（.*）$/, "");
-    if (hit && !per.has(key)) per.set(key, hit[1]);
-  }
-  const dishes = [...per.keys()];
-  // 1. それを使う料理・加工品
-  if (dishes.length) {
-    const d = sec(`${q}を使う料理・加工品`, dishes.length);
-    const row = el("div", "cRow");
-    dishes.forEach(dn => { const c = chip(dn, 0); c.lastChild.textContent = `${dn}（${q}×${fmtN(per.get(dn))}）`; row.append(c); });
-    d.append(row);
-    if (dishes.some(dn => yieldOf(dn) > 1)) d.append(el("p", "hint", "加工品は1回の加工でできる分の数です。"));
-    box.append(d); any = true;
-  }
-  // 2. それで手に入る交換（そのまま払う＋それを使う料理で払う）
-  const direct = SHOP.filter(it => it.c === q).sort(byTown);
-  const via = SHOP.filter(it => per.has(it.c)).sort(byTown);
-  if (direct.length || via.length) {
-    const d = sec(`${q}で手に入る交換`, direct.length + via.length);
-    if (direct.length) d.append(list(direct));
-    if (via.length) {
-      d.append(el("p", "fSub", `${q}を使う料理・加工品で払う交換`));
-      const ul = el("ul", "fList");
-      via.forEach(it => {
-        const li = findItemLine(it);
-        const n = crafts(it.c, it.cq) * per.get(it.c);
-        li.querySelector(".fRow").append(el("span", "fNeed", `＝ ${q} 計×${fmtN(n)}`));
-        ul.append(li);
-      });
-      d.append(ul);
-    }
-    box.append(d); any = true;
-  }
-  // 3. 料理ならレシピ
-  const own = recipeOf(q);
-  if (own) {
-    const y = yieldOf(q);
-    const d = sec(y > 1 ? `作るのに要る材料（1回の加工で${y}個できる）` : "作るのに要る材料（1個分）");
-    const row = el("div", "cRow");
-    own.forEach(([k, n]) => row.append(chip(k, n)));
-    d.append(row);
-    if (PROC[q]?.alt) d.append(el("p", "hint", PROC[q].alt));
-    box.append(d); any = true;
-  }
-  // 4. 手に入る店
-  const src = SHOP.filter(it => it.g === q).sort(byTown);
-  if (src.length) {
-    const d = sec(`${q}が手に入る店`, src.length);
-    d.append(list(src));
-    box.append(d); any = true;
-  }
-  if (!any) box.append(el("p", "hint", "このデータの中では使い道が見つかりませんでした。"));
-}
-
 
 // 支払いに料理があれば、作るのに要る材料を合計する
 function recipeNeeds(m) {
@@ -245,16 +128,16 @@ function recipeNeeds(m) {
   return need;
 }
 
-function costBlock(m, title, cls) {
+function costBlock(m, title, cls, needs = true) {
   const box = el("div", cls);
   const row = el("div", "cRow");
   if (title) row.append(el("b", "cLab", title));
   [...m].sort((a, b) => (b[0] === "ゴールド") - (a[0] === "ゴールド")).forEach(([k, v]) => row.append(chip(k, v)));
   box.append(row);
-  const need = recipeNeeds(m);
+  const need = needs ? recipeNeeds(m) : new Map();
   if (need.size) {
     const r2 = el("div", "cRow sub");
-    r2.append(el("span", "cLab", "料理・加工品の材料:"));
+    r2.append(el("span", "cLab", "作るのに要る材料:"));
     [...need].sort((a, b) => b[1] - a[1]).forEach(([k, v]) => r2.append(chip(k, v)));
     box.append(r2);
   }
@@ -297,11 +180,11 @@ function itemRow(it, edit, ss, showAv) {
   const ic = itemIcon(it.g);
   if (ic) gl.append(ic);
   gl.append(document.createTextNode(it.g));
-  gl.title = `${it.g}の使い道を調べる`;
-  gl.onclick = e => { e.stopPropagation(); openFind(it.g); };
+  gl.title = `${it.g}の使い道・手に入れ方`;
+  gl.onclick = e => { e.stopPropagation(); openItem(it.g, useCount(it.g) ? "use" : "get"); };
   t1.append(gl, el("span", "qty", ` ×${it.gq}`));
   const uses = useCount(it.g);
-  if (uses) t1.append(el("span", "useCnt", `交換に使える ${uses}`));
+  if (uses) t1.append(el("span", "useCnt", `使い道 ${uses}`));
   txt.append(t1);
   const meta = el("div", "meta");
   if (it.c) {
@@ -311,24 +194,32 @@ function itemRow(it, edit, ss, showAv) {
     cs.append(document.createTextNode(it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c} ×${it.cq}`));
     if (it.c !== "ゴールド") {
       cs.classList.add("findLink");
-      cs.title = `${it.c}の使い道・手に入る所を調べる`;
-      cs.onclick = e => { e.stopPropagation(); openFind(it.c); };
+      cs.title = `${it.c}の手に入れ方`;
+      cs.onclick = e => { e.stopPropagation(); openItem(it.c, "get"); };
     }
     meta.append(cs);
   }
-  meta.append(el("span", "badge npc", ss.sort === "town" ? it.n : `${it.t}・${it.n}`));
+  if (ss.sort !== "town") meta.append(el("span", "badge npc", `${it.t}・${it.n}`));
+  else if (showAv) meta.append(el("span", "badge npc", it.n));
   const rl = { daily: "毎日", mon: "週", wed: "水曜", none: "1回きり" }[it.reset];
   meta.append(el("span", "badge", it.reset === "none" ? rl : `${rl}${it.max}回`));
   if (it.scope === "account") meta.append(el("span", "badge acct", "サーバー共通"));
-  if (it.ok) { const b = el("span", "badge ok", "録画で確認"); b.title = `${it.ok} にゲーム画面で確かめた個数・回数・値段`; meta.append(b); }
+  if (it.ok && edit) { const b = el("span", "badge ok", "録画で確認"); b.title = `${it.ok} にゲーム画面で確かめた個数・回数・値段`; meta.append(b); }
   if (it.note) meta.append(el("span", "note", it.note));
   txt.append(meta);
   const rcp = it.c && recipeOf(it.c);
   if (rcp) {
-    const rl = el("div", "cRow recipeLine");
+    const rl = el("div", "recipeLine");
     const n = crafts(it.c, it.cq), y = yieldOf(it.c);
-    rl.append(el("span", "cLab", `${it.c}${it.cq > 1 ? ` ×${it.cq}` : ""}の材料${y > 1 ? `（加工${n}回）` : ""}:`));
-    rcp.forEach(([k, q]) => rl.append(chip(k, q * n)));
+    rl.append(el("span", "cLab", y > 1 ? `材料（加工${n}回）` : "材料"));
+    rcp.forEach(([k, q]) => {
+      const m = el("span", "rMat findLink");
+      const ic = itemIcon(k);
+      if (ic) m.append(ic);
+      m.append(document.createTextNode(`${k}${fmtN(q * n)}`));
+      m.onclick = e => { e.stopPropagation(); openItem(k, "get"); };
+      rl.append(m);
+    });
     txt.append(rl);
   }
   wrap.append(txt);
@@ -414,20 +305,16 @@ function renderShop() {
   }
   if (!ss.pinOnly) bar.append(chips);
   view.append(bar);
-  const fbar = el("div", "findBar");
-  const inp = el("input");
-  inp.id = "findInput"; inp.type = "search"; inp.placeholder = "逆引き: 材料・品の名前（例: リンゴ）";
-  inp.setAttribute("list", "findNames");
-  inp.value = ss.find || "";
-  inp.oninput = () => { ss.find = inp.value; save(); fillFind(); };
-  const dl = el("datalist"); dl.id = "findNames";
-  findNames().sort((a, b) => a.localeCompare(b, "ja")).forEach(n => dl.append(new Option(n)));
-  fbar.append(el("span", "cLab", "🔍"), inp, dl);
-  view.append(fbar);
-  const fbox = el("div", "findBox"); fbox.id = "findBox";
-  view.append(fbox);
-  fillFind();
-  view.append(el("p", "hint", "「サーバー共通」の品は、1人が買うと全キャラ分にチェックが付きます（メインが買うとサブは買えない品）。印のない品はキャラごとに買えます。「録画で確認」の品は、ゲーム画面で個数・回数・値段を確かめています。品名や払う品、材料のチップを押すと、その使い道（どの交換に使えるか）と手に入る所を調べられます。人のアイコンを押すと、スクリーンショットから顔を登録できます。表の上のキャラ名を押すと、そのキャラを灰色にして合計から外せます。"));
+  const help = el("details", "help");
+  help.append(el("summary", null, "使い方"));
+  for (const t of [
+    "☆ を押すと「ピン止め」に入ります。ふだんはピン止めした品だけを見て、残りの支払いを合計できます。",
+    "マスを押すと買い切り、右クリックで1つ戻します。",
+    "「サーバー共通」は1人が買うと全員分が埋まる品です（メインが買うとサブは買えない）。",
+    "品名・払う品・材料を押すと、手に入れ方と使い道が出ます。品物を一覧で見るときは「アイテム」タブへ。",
+    "表の上のキャラ名を押すと、そのキャラを灰色にして合計から外します。人の顔を押すと、顔を登録し直せます。",
+  ]) help.append(el("p", null, t));
+  view.append(help);
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
 
   const PERIOD = { daily: ["daily"], weekly: ["mon", "wed"], once: ["none"] };
@@ -436,7 +323,7 @@ function renderShop() {
     ? SHOP.filter(it => ss.pins[it.id])
     : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]))).filter(perOk);
   const total = remainCost(items, ss);
-  if (total.size) view.append(costBlock(total, (ss.pinOnly ? "ピン止めの残り支払い" : "表示中の品の残り支払い") + "（表示中のキャラ分）:", "costTotal"));
+  if (total.size) view.append(costBlock(total, ss.pinOnly ? "残りの支払い（ピン止め）:" : "残りの支払い（表示中の品）:", "costTotal"));
   if (ss.pinOnly && !items.length) {
     view.append(el("p", "empty", Object.keys(ss.pins).length
       ? "この更新周期のピン止めはありません。"
@@ -498,7 +385,7 @@ function renderShop() {
       sum.append(up, dn);
     }
     box.append(sum);
-    if (gc.size) box.append(costBlock(gc, "残り:", "costLine"));
+    if (gc.size) box.append(costBlock(gc, "残り:", "costLine", false));
 
     const table = el("table");
     table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));

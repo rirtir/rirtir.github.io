@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>マビモバ TODOリスト</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=20261213h">
+<link rel="stylesheet" href="./style.css?v=20261213i">
 </head>
 <body>
 <header>
@@ -13,9 +13,10 @@
   <div id="resetInfo"></div>
   <nav id="tabs">
     <button data-tab="todo">日課・週課</button>
-    <button data-tab="shop">街めぐり（交換・購入）</button>
+    <button data-tab="shop">街めぐり</button>
+    <button data-tab="items">アイテム</button>
   </nav>
-  <div class="toolbar">
+  <div class="toolbar" id="toolbar">
     <label><input type="checkbox" id="hideDone"> 終わった行を隠す</label>
     <label><input type="checkbox" id="editMode"> 編集モード</label>
   </div>
@@ -23,6 +24,8 @@
 
 <main id="lists"></main>
 <main id="shopView" hidden></main>
+<main id="itemView" hidden></main>
+<dialog id="itemDialog"></dialog>
 
 <section id="editPanel" hidden>
   <h2>キャラ・アカウント</h2>
@@ -84,17 +87,18 @@
 </dialog>
 
 <footer>
-  <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。街めぐりの一覧は、日本版の攻略サイト（ゆるっとゲーミング、マビノギモバイル攻略ガイド、マビノギモバイル完全攻略Wiki）を元にしています。キャラごと・サーバー共通の区別とデコ素材の一部は、韓国版の情報（ナムウィキ「特別商店」「マイホーム」）も使っています。「録画で確認」の印がある品は、作者のゲーム録画（2026年12月13日）で個数・回数・値段を確かめています。回数や品ぞろえは変わることがあるので、ゲーム内の表示を優先してください。料理のレシピ、品物・料理・材料のアイコンと、バルター・グリニス・エヴァンの顔は作者のゲーム録画から、そのほかのNPCの顔は、ゼナスさんのnote「<a href="https://note.com/zenas1341/n/n5d1b42561a45">【マビモバ】物々交換一覧</a>」のゲーム画面と公式サイトのキャラクター紹介から切り抜いています。本ページは非公式のファンメイドツールです。© NEXON Co., Ltd. &amp; devCAT CO., LTD.</p>
+  <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。街めぐりの一覧は、日本版の攻略サイト（ゆるっとゲーミング、マビノギモバイル攻略ガイド、マビノギモバイル完全攻略Wiki）を元にしています。キャラごと・サーバー共通の区別とデコ素材の一部は、韓国版の情報（ナムウィキ「特別商店」「マイホーム」）も使っています。多くの品は作者のゲーム録画（2026年12月13日）で個数・回数・値段を確かめています。回数や品ぞろえは変わることがあるので、ゲーム内の表示を優先してください。料理のレシピ、品物・料理・材料のアイコンと、バルター・グリニス・エヴァンの顔は作者のゲーム録画から、そのほかのNPCの顔は、ゼナスさんのnote「<a href="https://note.com/zenas1341/n/n5d1b42561a45">【マビモバ】物々交換一覧</a>」のゲーム画面と公式サイトのキャラクター紹介から切り抜いています。本ページは非公式のファンメイドツールです。© NEXON Co., Ltd. &amp; devCAT CO., LTD.</p>
   <p>チェックはこの端末のブラウザに保存されます。</p>
 </footer>
 <!-- ?v= はファイルを変えたら上げる（古いキャッシュと新しいHTMLが混ざって止まるのを防ぐ） -->
-<script src="./data.js?v=20261213h"></script>
-<script src="./shops.js?v=20261213h"></script>
-<script src="./faces_data.js?v=20261213h"></script>
-<script src="./items_data.js?v=20261213h"></script>
-<script src="./recipes.js?v=20261213h"></script>
-<script src="./faces.js?v=20261213h"></script>
-<script src="./shop.js?v=20261213h"></script>
-<script src="./app.js?v=20261213h"></script>
+<script src="./data.js?v=20261213i"></script>
+<script src="./shops.js?v=20261213i"></script>
+<script src="./faces_data.js?v=20261213i"></script>
+<script src="./items_data.js?v=20261213i"></script>
+<script src="./recipes.js?v=20261213i"></script>
+<script src="./faces.js?v=20261213i"></script>
+<script src="./shop.js?v=20261213i"></script>
+<script src="./catalog.js?v=20261213i"></script>
+<script src="./app.js?v=20261213i"></script>
 </body>
 </html>
