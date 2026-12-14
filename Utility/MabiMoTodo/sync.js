@@ -4,7 +4,15 @@
 // 同時に開いている端末へは onSnapshot で1秒ほどで届く。食い違ったら新しいほうを使う。
 // FB_CONFIG が空のあいだは、同期のボタンを出さない（今まで通りこの端末だけに保存）。
 
-const FB_CONFIG = null;
+// 公開してよい値（守りは Firestore のルール：本人の mabimo/{uid} だけ読み書きできる）
+const FB_CONFIG = {
+  apiKey: "AIzaSyAZXkLXgiPNFEtyyDK_A4G2YLykBmGnH9o",
+  authDomain: "mabimoba-todo.firebaseapp.com",
+  projectId: "mabimoba-todo",
+  storageBucket: "mabimoba-todo.firebasestorage.app",
+  messagingSenderId: "884071806860",
+  appId: "1:884071806860:web:d55528456bea4e72e888a9",
+};
 const FB_VER = "12.6.0";
 const SYNC_KEY = "mabimo-sync-v1";       // { dirty, base }：未送信の変更があるか、最後に合わせたクラウドの時刻
 const NO_SYNC = ["tab"];                  // 端末ごとに違ってよいもの
