@@ -58,7 +58,9 @@ async function syncPush() {
 }
 
 function syncApply(str, updated) {
-  const remote = JSON.parse(str);
+  let remote;
+  try { remote = JSON.parse(str); } catch { remote = null; }
+  if (!remote || !Array.isArray(remote.tasks) || !Array.isArray(remote.chars)) { setSyncStatus("クラウドのデータが壊れています"); return; }
   sync.applying = true;
   try {
     state = { ...defaults(), ...remote, tab: state.tab };
@@ -90,7 +92,7 @@ function syncAsk(remoteUpdated) {
     d.className = "syncAsk";
     d.innerHTML = `<h2>どちらのデータを使いますか？</h2>
       <p>クラウドとこの端末で、中身が違います。</p>
-      <p class="hint">クラウド：${fmtDate(remoteUpdated)} に保存</p>
+      <p class="hint">クラウド：${fmtDate(Number(remoteUpdated) || 0)} に保存</p>
       <div class="row"><button class="cloud">クラウドのデータを使う</button>
       <button class="local small">この端末のデータでクラウドを上書き</button></div>`;
     document.body.append(d);
