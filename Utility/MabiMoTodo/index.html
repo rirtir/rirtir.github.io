@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>マビモバ TODOリスト</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=20261214e">
+<link rel="stylesheet" href="./style.css?v=20261215a">
 </head>
 <body>
 <header>
@@ -71,36 +71,20 @@
   <textarea id="jsonBox" rows="6" placeholder="ここに書き出し・貼り付け"></textarea>
 </section>
 
-<dialog id="faceDialog">
-  <h2><span id="faceName"></span> の顔</h2>
-  <p class="hint">ゲーム画面のスクリーンショットを選び、顔を押して丸の位置を合わせます。続けて別の人も同じ画像から登録できます。</p>
-  <input type="file" id="faceFile" accept="image/*">
-  <canvas id="faceCanvas"></canvas>
-  <div class="row faceRow">
-    <label>大きさ <input type="range" id="faceSize" min="5" max="100" value="30"></label>
-    <canvas id="facePreview" width="96" height="96"></canvas>
-  </div>
-  <div class="row">
-    <button id="faceSave" class="small">登録</button>
-    <button id="faceDelete" class="small danger">消す</button>
-    <button id="faceClose" class="small">閉じる</button>
-  </div>
-</dialog>
-
 <footer>
   <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。街めぐりの一覧は、日本版の攻略サイト（ゆるっとゲーミング、マビノギモバイル攻略ガイド、マビノギモバイル完全攻略Wiki）を元にしています。キャラごと・サーバー共通の区別とデコ素材の一部は、韓国版の情報（ナムウィキ「特別商店」「マイホーム」）も使っています。多くの品は作者のゲーム録画（2026年12月13日）で個数・回数・値段を確かめています。回数や品ぞろえは変わることがあるので、ゲーム内の表示を優先してください。料理のレシピ、品物・料理・材料のアイコンと、バルター・グリニス・エヴァンの顔は作者のゲーム録画から、そのほかのNPCの顔は、ゼナスさんのnote「<a href="https://note.com/zenas1341/n/n5d1b42561a45">【マビモバ】物々交換一覧</a>」のゲーム画面と公式サイトのキャラクター紹介から切り抜いています。本ページは非公式のファンメイドツールです。© NEXON Co., Ltd. &amp; devCAT CO., LTD.</p>
-  <p>チェックはこの端末のブラウザに保存されます。</p>
+  <p>チェックはこの端末のブラウザに保存されます。Googleでログインすると、同じアカウントの端末どうしで同期します（同期されるのはチェック・ピン止め・キャラなどの設定で、画像は含みません）。</p>
 </footer>
 <!-- ?v= はファイルを変えたら上げる（古いキャッシュと新しいHTMLが混ざって止まるのを防ぐ） -->
-<script src="./data.js?v=20261214e"></script>
-<script src="./shops.js?v=20261214e"></script>
-<script src="./faces_data.js?v=20261214e"></script>
-<script src="./items_data.js?v=20261214e"></script>
-<script src="./recipes.js?v=20261214e"></script>
-<script src="./faces.js?v=20261214e"></script>
-<script src="./shop.js?v=20261214e"></script>
-<script src="./catalog.js?v=20261214e"></script>
-<script src="./app.js?v=20261214e"></script>
-<script src="./sync.js?v=20261214e"></script>
+<script src="./data.js?v=20261215a"></script>
+<script src="./shops.js?v=20261215a"></script>
+<script src="./faces_data.js?v=20261215a"></script>
+<script src="./items_data.js?v=20261215a"></script>
+<script src="./recipes.js?v=20261215a"></script>
+<script src="./faces.js?v=20261215a"></script>
+<script src="./shop.js?v=20261215a"></script>
+<script src="./catalog.js?v=20261215a"></script>
+<script src="./app.js?v=20261215a"></script>
+<script src="./sync.js?v=20261215a"></script>
 </body>
 </html>

@@ -67,6 +67,18 @@ if (!state.v2) {
   }
   for (const c of state.chars) if (["メイン垢", "サブ1垢", "サブ2垢"].includes(c.acct)) c.acct = "アカウント";
 }
+// 宝石ボックスは10個まとめて、宝石ボックス・キャッシュショップの無料品はサーバー共通
+if (!state.v3) {
+  state.v3 = true;
+  for (const t of state.tasks) {
+    const d = DEFAULT_TASKS.find(x => x.name === t.name);
+    if (!d || (t.name !== "砕けた宝石ボックス" && t.name !== "キャッシュショップの無料アイテム")) continue;
+    t.scope = d.scope;
+    if (d.step) t.step = d.step;
+  }
+}
+delete state.faces;   // 顔を自分で登録する機能はやめた（作者が集めた顔を使う）
+state.todoPins ||= {};
 const save = () => { localStorage.setItem(STORE_KEY, JSON.stringify(state)); if (typeof syncNotify === "function") syncNotify(); };
 
 function progKey(task, ch) {
@@ -127,8 +139,19 @@ function render() {
   if (tab === "items") { $("#editPanel").hidden = true; if (!$("#itemView").childElementCount) renderItems(); return; }
   if (tab === "shop") { renderShop(); renderEditor(); return; }
 
+  const pinOnly = state.todoPinOnly && !edit;
+  const nPin = state.tasks.filter(t => state.todoPins[t.id]).length;
+  const seg = el("div", "seg todoSeg");
+  for (const [v, label] of [[true, `★ ピン止め（${nPin}）`], [false, "全部"]]) {
+    const b = el("button", !!state.todoPinOnly === v ? "on" : "", label);
+    b.onclick = () => { state.todoPinOnly = v; save(); render(); };
+    seg.append(b);
+  }
+  root.append(seg);
+  if (pinOnly && !nPin) root.append(el("p", "empty", "ピン止めした項目はありません。「全部」で ☆ を押すと、ここに出ます。"));
+
   for (const sec of state.sections) {
-    const tasks = state.tasks.filter(t => t.section === sec.id);
+    const tasks = state.tasks.filter(t => t.section === sec.id && (!pinOnly || state.todoPins[t.id]));
     if (!tasks.length && !edit) continue;
 
     const box = el("section", "sec");
@@ -151,9 +174,14 @@ function render() {
       const tr = el("tr");
       if (expired) tr.classList.add("expired");
       const nameTd = el("td", "taskName");
-      nameTd.append(el("div", "tName", task.name));
+      const nm = el("div", "tName");
+      const pin = el("button", "pin" + (state.todoPins[task.id] ? " on" : ""), state.todoPins[task.id] ? "★" : "☆");
+      pin.title = "ピン止め";
+      pin.onclick = () => { if (state.todoPins[task.id]) delete state.todoPins[task.id]; else state.todoPins[task.id] = true; save(); render(); };
+      nm.append(pin, task.name);
+      nameTd.append(nm);
       const meta = el("div", "meta");
-      if (task.max > 1) meta.append(el("span", "badge", `×${task.max}`));
+      if (task.max > 1) meta.append(el("span", "badge", task.step > 1 ? `${task.step}個まとめて` : `×${task.max}`));
       if (task.scope === "account") meta.append(el("span", "badge acct", "サーバー共通"));
       if (task.reset !== sec.reset && RESET_LABEL[task.reset])
         meta.append(el("span", "badge", RESET_LABEL[task.reset] + "更新"));
@@ -177,8 +205,9 @@ function render() {
           else if (v > 0) b.classList.add("part");
           if (!expired && !ch.off) { total++; if (v >= task.max) done++; else rowDone = false; }
           if (!edit) {
-            b.onclick = () => { setVal(task, ch, v >= task.max ? 0 : v + 1); render(); };
-            b.oncontextmenu = e => { e.preventDefault(); setVal(task, ch, Math.max(0, v - 1)); render(); };
+            const st = task.step || 1;
+            b.onclick = () => { setVal(task, ch, v >= task.max ? 0 : Math.min(task.max, v + st)); render(); };
+            b.oncontextmenu = e => { e.preventDefault(); setVal(task, ch, Math.max(0, v - st)); render(); };
           }
           td.append(b);
         }
@@ -286,6 +315,5 @@ setInterval(() => {
   const k = periodKey("daily") + periodKey("wed");
   if (k !== lastKey) { lastKey = k; render(); }
 }, 30000);
-setupFaceDialog();
 renderResetInfo();
 render();

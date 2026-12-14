@@ -272,3 +272,14 @@ button.tocLink.vis.done{color:#fff}
 #syncBar .syncStat{color:#666}
 dialog.syncAsk{max-width:420px}
 dialog.syncAsk .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+/* 日課のピン止め */
+.todoSeg{width:max-content;margin:10px 0}
+.tName button.pin{width:24px;height:24px;font-size:16px;vertical-align:-3px;margin-right:2px}
+/* 材料の「一次 / 最小単位」 */
+.seg.mini button{padding:2px 8px;font-size:12px}
+.depthSeg{display:inline-flex;vertical-align:middle;margin-right:6px}
+.needHead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.needHead .depthSeg{font-weight:normal}
+button.depthMini{flex:none;padding:1px 6px;font-size:12px;background:#eef3fb;color:#2f6fd0;border:1px solid #c6d6ee;border-radius:6px;cursor:pointer}
+button.depthMini:hover{background:#dde8f8}

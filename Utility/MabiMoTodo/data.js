@@ -1,4 +1,5 @@
 // 初期の項目一覧。reset: daily=毎日6:00 / mon=月曜6:00 / wed=水曜6:00 / none=リセットなし
+// step: 1回押すと進む数（10個まとめて開けるものなど）
 // scope: char=キャラごと / account=サーバー共通（イベント進捗はサーバー単位のものが多い）
 // until: イベントの終了日時（日本時間）。過ぎると「終了」に表示
 const DEFAULT_SECTIONS = [
@@ -12,12 +13,12 @@ const DEFAULT_TASKS = [
   // ---- 毎日 ----
   { section: "daily", name: "デイリーミッション", reset: "daily" },
   { section: "daily", name: "曜日クエスト", reset: "daily" },
-  { section: "daily", name: "キャッシュショップの無料アイテム", reset: "daily", note: "クエスト「残された疑問」で解放" },
+  { section: "daily", name: "キャッシュショップの無料アイテム", reset: "daily", scope: "account", note: "クエスト「残された疑問」で解放" },
   { section: "daily", name: "ギルドチェックイン", reset: "daily" },
   { section: "daily", name: "黒穴（デイリー分）", reset: "daily", note: "翌日に持ち越せない" },
   { section: "daily", name: "法皇庁からの特別な依頼", reset: "daily", note: "深部ダンジョン" },
   { section: "daily", name: "ステラピック", reset: "daily", scope: "account", note: "代表キャラのみ" },
-  { section: "daily", name: "砕けた宝石ボックス", reset: "daily", max: 10 },
+  { section: "daily", name: "砕けた宝石ボックス", reset: "daily", max: 10, step: 10, scope: "account" },
   { section: "daily", name: "シルバーコイン・魔族の供物を使う", reset: "daily", note: "上限で回復が止まる" },
 
 

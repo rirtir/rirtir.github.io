@@ -163,6 +163,19 @@ function baseNeeds(m) {
   return out;
 }
 
+// 材料を「一次 / 最小単位」で出すかの切り替え（材料を出しているところに置く）
+function depthToggle() {
+  const ss = shopState();
+  const seg = el("div", "seg mini depthSeg");
+  for (const [v, label] of [["first", "一次"], ["base", "最小単位"]]) {
+    const b = el("button", ss.matDepth === v ? "on" : "", label);
+    b.title = v === "first" ? "料理・加工品の材料をそのまま出す（生クリームなど）" : "材料のうち作れるものも分解して出す（生クリーム→牛乳・砂糖など）";
+    b.onclick = e => { e.stopPropagation(); ss.matDepth = v; save(); render(); };
+    seg.append(b);
+  }
+  return seg;
+}
+
 function costBlock(m, title, cls, needs = true) {
   const box = el("div", cls);
   const row = el("div", "cRow");
@@ -172,7 +185,7 @@ function costBlock(m, title, cls, needs = true) {
   const need = needs ? recipeNeeds(m) : new Map();
   if (need.size) {
     const r2 = el("div", "cRow sub");
-    r2.append(el("span", "cLab", deepMats() ? "作るのに要る材料（最小単位）:" : "作るのに要る材料:"));
+    r2.append(el("span", "cLab", "作るのに要る材料:"), depthToggle());
     [...need].sort((a, b) => b[1] - a[1]).forEach(([k, v]) => r2.append(chip(k, v)));
     box.append(r2);
   }
@@ -248,7 +261,10 @@ function itemRow(it, edit, ss, showAv) {
     const n = crafts(it.c, it.cq), y = yieldOf(it.c);
     const deep = deepMats();
     const mats = deep ? [...baseNeeds(new Map([[it.c, it.cq]]))] : rcp.map(([k, q]) => [k, q * n]);
-    rl.append(el("span", "cLab", deep ? "最小単位" : y > 1 ? `材料（加工${n}回）` : "材料"));
+    const lb = el("button", "cLab depthMini", (deep ? "最小単位" : y > 1 ? `材料（加工${n}回）` : "材料") + " ⇄");
+    lb.title = deep ? "押すと一次の材料（生クリームなど）に戻す" : "押すと作れない材料まで分解して出す";
+    lb.onclick = e => { e.stopPropagation(); const s = shopState(); s.matDepth = deep ? "first" : "base"; save(); render(); };
+    rl.append(lb);
     mats.forEach(([k, q]) => {
       const m = el("span", "rMat findLink");
       const ic = itemIcon(k);
@@ -330,14 +346,6 @@ function renderShop() {
     perBtn.append(b);
   }
   bar.append(perBtn);
-  const depBtn = el("div", "seg");
-  for (const [v, label] of [["first", "材料: 一次"], ["base", "材料: 最小単位"]]) {
-    const b = el("button", ss.matDepth === v ? "on" : "", label);
-    b.title = v === "first" ? "料理・加工品の材料をそのまま出す（生クリームなど）" : "材料のうち作れるものも分解して出す（生クリーム→牛乳・砂糖など）";
-    b.onclick = () => { ss.matDepth = v; save(); render(); };
-    depBtn.append(b);
-  }
-  bar.append(depBtn);
   const lab = el("label", null, "並び ");
   lab.append(sortSel);
   bar.append(lab);
@@ -357,8 +365,8 @@ function renderShop() {
     "マスを押すと買い切り、右クリックで1つ戻します。",
     "「サーバー共通」は1人が買うと全員分が埋まる品です（メインが買うとサブは買えない）。",
     "品名・払う品・材料を押すと、手に入れ方と使い道が出ます。品物を一覧で見るときは「アイテム」タブへ。",
-    "「材料: 一次 / 最小単位」で、料理・加工品の材料をそのまま出すか、作れないものまで分解して出すかを切り替えます。いちばん下に、ピン止めした品に要るもの全部の一覧があります。",
-    "表の上のキャラ名を押すと、そのキャラを灰色にして合計から外します。人の顔を押すと、顔を登録し直せます。",
+    "材料の横の「一次 / 最小単位」（品の行では「材料 ⇄」）で、料理・加工品の材料をそのまま出すか、作れないものまで分解して出すかを切り替えます。いちばん下に、ピン止めした品に要るもの全部の一覧があります。",
+    "表の上のキャラ名を押すと、そのキャラを灰色にして合計から外します。",
   ]) help.append(el("p", null, t));
   view.append(help);
   if (edit) view.append(el("p", "hint", "編集モード: マスを押すとそのキャラを対象外にします。「隠す」でその行を普段は出さないようにします。街の並び（移動順）は ▲▼ で変えられます。"));
@@ -369,7 +377,8 @@ function renderShop() {
     ? SHOP.filter(it => ss.pins[it.id])
     : SHOP.filter(it => ss.cats.includes(it.cat) && (edit || !ss.hidden[it.id]))).filter(perOk);
   const total = remainCost(items, ss);
-  if (total.size) view.append(costBlock(total, ss.pinOnly ? "残りの支払い（ピン止め）:" : "残りの支払い（表示中の品）:", "costTotal"));
+  // 残りの支払いの合計はピン止めのときだけ（全品だと長くなりすぎる）
+  if (ss.pinOnly && total.size) view.append(costBlock(total, "残りの支払い（ピン止め）:", "costTotal"));
   if (ss.pinOnly && !items.length) {
     view.append(el("p", "empty", Object.keys(ss.pins).length
       ? "この更新周期のピン止めはありません。"
@@ -458,7 +467,7 @@ function renderShop() {
   }
   const pinned = SHOP.filter(it => ss.pins[it.id]).filter(perOk);
   if (pinned.length) view.append(pinnedNeeds(pinned, ss));
-  tocSpy = tocLinks;
+  tocSpy = tocLinks.length > 1 ? tocLinks : [];   // 目次を出さないときは見張らない
   spyToc();
 }
 // 目次: いま画面に出ている街（種類）の名前を色付けする
@@ -499,10 +508,12 @@ function pinnedNeeds(list, ss) {
       .concat([[g, keys.filter(k => !(ITEM_SUBS[g] || []).includes(cat.get(k)?.sub))]]).filter(([, L]) => L.length);
   };
   const box = el("section", "sec needList");
-  box.append(el("h2", null, "ピン止めした品に要るもの（全部）"));
+  const h = el("h2", "needHead", "ピン止めした品に要るもの（全部）");
+  h.append(depthToggle());
+  box.append(h);
   box.append(el("p", "hint", deepMats()
-    ? "料理・加工品の材料は、作れないもの（最小単位）まで分解しています。上の「材料: 一次」で切り替え。"
-    : "料理・加工品の材料はそのまま出しています（生クリームなど）。上の「材料: 最小単位」で分解。"));
+    ? "料理・加工品の材料は、作れないもの（最小単位）まで分解しています。"
+    : "料理・加工品の材料はそのまま出しています（生クリームなど）。「最小単位」で分解できます。"));
   for (const [g, label] of NEED_GROUPS) {
     rowsOf(g).forEach(([sub, keys], i) => {
       keys.sort((a, b) => (b === "ゴールド") - (a === "ゴールド") || a.localeCompare(b, "ja"));
