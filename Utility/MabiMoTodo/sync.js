@@ -63,7 +63,7 @@ function syncApply(str, updated) {
   if (!remote || !Array.isArray(remote.tasks) || !Array.isArray(remote.chars)) { setSyncStatus("クラウドのデータが壊れています"); return; }
   sync.applying = true;
   try {
-    state = { ...defaults(), ...remote, tab: state.tab };
+    state = { ...upgrade(remote), tab: state.tab };
     save();
     render();
   } finally { sync.applying = false; }

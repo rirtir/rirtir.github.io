@@ -55,30 +55,35 @@ function load() {
   } catch (e) { /* 壊れていたら初期値 */ }
   return defaults();
 }
-let state = load();
-// 物々交換は「街めぐり」タブに移した
-state.tasks = state.tasks.filter(t => t.section !== "barter");
-state.sections = state.sections.filter(s => s.id !== "barter");
-// 全キャラが1つのアカウントで、サブは5人まで（初期のまま使っていた場合だけ直す）
-if (!state.v2) {
-  state.v2 = true;
-  if (state.chars.map(c => c.name).join() === "メイン,サブ1,サブ2") {
-    for (const n of ["サブ3", "サブ4", "サブ5"]) state.chars.push({ id: newId(), name: n, acct: "アカウント" });
+// 古い形のデータを今の形に直す（この端末のデータにも、クラウドや貼り付けで受け取ったデータにも使う）
+function upgrade(s) {
+  s = { ...defaults(), ...s };
+  // 物々交換は「街めぐり」タブに移した
+  s.tasks = s.tasks.filter(t => t.section !== "barter");
+  s.sections = s.sections.filter(x => x.id !== "barter");
+  // 全キャラが1つのアカウントで、サブは5人まで（初期のまま使っていた場合だけ直す）
+  if (!s.v2) {
+    s.v2 = true;
+    if (s.chars.map(c => c.name).join() === "メイン,サブ1,サブ2") {
+      for (const n of ["サブ3", "サブ4", "サブ5"]) s.chars.push({ id: newId(), name: n, acct: "アカウント" });
+    }
+    for (const c of s.chars) if (["メイン垢", "サブ1垢", "サブ2垢"].includes(c.acct)) c.acct = "アカウント";
   }
-  for (const c of state.chars) if (["メイン垢", "サブ1垢", "サブ2垢"].includes(c.acct)) c.acct = "アカウント";
-}
-// 宝石ボックスは10個まとめて、宝石ボックス・キャッシュショップの無料品はサーバー共通
-if (!state.v3) {
-  state.v3 = true;
-  for (const t of state.tasks) {
-    const d = DEFAULT_TASKS.find(x => x.name === t.name);
-    if (!d || (t.name !== "砕けた宝石ボックス" && t.name !== "キャッシュショップの無料アイテム")) continue;
-    t.scope = d.scope;
-    if (d.step) t.step = d.step;
+  // 宝石ボックスは10個まとめて、宝石ボックス・キャッシュショップの無料品はサーバー共通
+  if (!s.v3) {
+    s.v3 = true;
+    for (const t of s.tasks) {
+      const d = DEFAULT_TASKS.find(x => x.name === t.name);
+      if (!d || (t.name !== "砕けた宝石ボックス" && t.name !== "キャッシュショップの無料アイテム")) continue;
+      t.scope = d.scope;
+      if (d.step) t.step = d.step;
+    }
   }
+  delete s.faces;   // 顔を自分で登録する機能はやめた（作者が集めた顔を使う）
+  s.todoPins ||= {};
+  return s;
 }
-delete state.faces;   // 顔を自分で登録する機能はやめた（作者が集めた顔を使う）
-state.todoPins ||= {};
+let state = upgrade(load());
 const save = () => { localStorage.setItem(STORE_KEY, JSON.stringify(state)); if (typeof syncNotify === "function") syncNotify(); };
 
 function progKey(task, ch) {
@@ -294,7 +299,7 @@ $("#importBtn").onclick = () => {
   try {
     const s = JSON.parse($("#jsonBox").value);
     if (!s.tasks || !s.chars) throw 0;
-    state = { ...defaults(), ...s }; save(); render();
+    state = upgrade(s); save(); render();
   } catch { alert("読み込めませんでした"); }
 };
 $("#resetDefaults").onclick = () => {
