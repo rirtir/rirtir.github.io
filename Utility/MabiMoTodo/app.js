@@ -67,7 +67,7 @@ if (!state.v2) {
   }
   for (const c of state.chars) if (["メイン垢", "サブ1垢", "サブ2垢"].includes(c.acct)) c.acct = "アカウント";
 }
-const save = () => localStorage.setItem(STORE_KEY, JSON.stringify(state));
+const save = () => { localStorage.setItem(STORE_KEY, JSON.stringify(state)); if (typeof syncNotify === "function") syncNotify(); };
 
 function progKey(task, ch) {
   return task.scope === "account" ? `a:${ch.acct}:${task.id}` : `c:${ch.id}:${task.id}`;

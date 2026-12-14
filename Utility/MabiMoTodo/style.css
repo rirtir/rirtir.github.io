@@ -264,3 +264,11 @@ button.tocLink.vis.done{color:#fff}
 .needLeft{font-size:11px;color:#a33;margin-left:4px}
 .cchip.got{opacity:.45;text-decoration:line-through}
 @media (max-width:700px){.needGroup{flex-direction:column;gap:3px}.needLab{width:auto}.needGroup.cont .needLab:empty{display:none}}
+
+/* 同期（Googleログイン） */
+#syncBar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 6px;font-size:13px}
+#syncBar[hidden]{display:none}
+#syncBar .syncWho{font-weight:bold;color:#1a5fb4}
+#syncBar .syncStat{color:#666}
+dialog.syncAsk{max-width:420px}
+dialog.syncAsk .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
