@@ -1,6 +1,8 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v7';
+const VERSION = 'DollyGuide v8';
+const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
+const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
 const video = $('video'), overlay = $('overlay');
 const r2 = (v, d = 3) => (v == null || !isFinite(v)) ? null : Math.round(v * 10 ** d) / 10 ** d;
@@ -35,7 +37,7 @@ const st = {
   set: null, ref: null, pending: null,
   last: null, lastRes: null, busy: false, bursting: false, switching: false,
   bg: null, // { shotId, k }
-  tmpl: null, // 被写体を対応づける相手 { shotId, toRef }
+  tmpl: null, // 被写体を対応づける相手 { shotId, refToShot }
   calib: loadCalib(),
   enabled: JSON.parse(localStorage.getItem('dollyguide.enabled') || 'null') || ORDER.slice(),
   fps: 0,
@@ -207,6 +209,7 @@ async function openLens(key) {
       st.curDev = L.dev;
     }
     await setZoom(L.zoom);
+    await lockWb();
     st.lens = key;
     updateDims();
     st.last = null; st.lastRes = null; resetSmooth();
@@ -225,6 +228,34 @@ async function setZoom(z, forceSoft = false) {
     st.hwZoom = 1; st.softZoom = z;
   }
   video.style.transform = st.softZoom !== 1 ? `scale(${st.softZoom})` : '';
+}
+// ホワイトバランス：iPhone のブラウザで変えられるのは whiteBalanceMode（manual=その場の値で固定 / continuous）だけ。
+// 色温度・露出・ピントのモードは capabilities に無い。レンズを開いて少し待ち、自動で合った値で固定する
+// applyConstraints は制約を丸ごと置き換えるので、解像度・ズームも今の値で渡す
+async function applyWb(mode) {
+  const cs = st.track.getSettings(), adv = { whiteBalanceMode: mode }, px = video.videoWidth * video.videoHeight;
+  if (st.caps.zoom && cs.zoom != null) adv.zoom = cs.zoom;
+  const W = (st.caps.width && st.caps.width.max) || 4032, H = (st.caps.height && st.caps.height.max) || 3024;
+  await st.track.applyConstraints({ width: { ideal: W }, height: { ideal: H }, frameRate: { ideal: 30 }, advanced: [adv] });
+  await sleep(100);
+  if (video.videoWidth * video.videoHeight < px * 0.9) await waitVideo(px * 0.9);
+}
+async function lockWb() {
+  const caps = st.caps || {}, want = $('optWbLock').checked;
+  st.camReq = {}; st.wbLock = null;
+  if (!caps.whiteBalanceMode) { st.wbLock = { ok: false, reason: 'whiteBalanceMode なし' }; return; }
+  try {
+    if (want && caps.whiteBalanceMode.includes('manual')) {
+      if (st.track.getSettings().whiteBalanceMode === 'manual') await applyWb('continuous');
+      await sleep(800);   // 自動で合うのを待つ
+      st.camReq = { whiteBalanceMode: 'manual' };
+      await applyWb('manual');
+    } else {
+      st.camReq = { whiteBalanceMode: 'continuous' };
+      if (st.track.getSettings().whiteBalanceMode !== 'continuous') await applyWb('continuous');
+    }
+    st.wbLock = { ok: true, requested: st.camReq.whiteBalanceMode, actual: st.track.getSettings().whiteBalanceMode, at: new Date().toISOString(), note: 'manual はレンズを開いて約0.8秒後の自動の値で固定。レンズ（カメラ）ごとに別々に固定される' };
+  } catch (e) { st.wbLock = { ok: false, requested: st.camReq.whiteBalanceMode, error: logErr('wb', e) }; }
 }
 function srcRect() {
   const vw = video.videoWidth, vh = video.videoHeight, z = st.softZoom;
@@ -282,13 +313,18 @@ const applyM = (M, p) => [M.a * p[0] - M.b * p[1] + M.tx, M.b * p[0] + M.a * p[1
 // M1∘M2（M2 のあとに M1）
 function composeM(M1, M2) { return { a: M1.a * M2.a - M1.b * M2.b, b: M1.a * M2.b + M1.b * M2.a, tx: M1.a * M2.tx - M1.b * M2.ty + M1.tx, ty: M1.b * M2.tx + M1.a * M2.ty + M1.ty }; }
 const IDM = { a: 1, b: 0, tx: 0, ty: 0 };
+// 基準写真の点 → この写真の点。v7 までは同じものを toRef という（向きと逆の）名前で保存していた
+const r2sOf = sub => sub && (sub.refToShot || sub.toRef) || null;
+function invSim(M) { const s2 = M.a * M.a + M.b * M.b; return { a: M.a / s2, b: -M.b / s2, tx: -(M.a * M.tx + M.b * M.ty) / s2, ty: -(-M.b * M.tx + M.a * M.ty) / s2 }; }
+const roundM = (M, k = 1) => ({ a: r2(M.a, 6), b: r2(M.b, 6), tx: r2(M.tx * k, 3), ty: r2(M.ty * k, 3) });
+const TRANSFORM_DEF = "x' = a*x - b*y + tx, y' = b*x + a*y + ty。座標は左上原点、x は右、y は下。refToShot は基準写真の点 → この写真の点、shotToRef はその逆。拡大率 = hypot(a,b)、rotationDeg = atan2(b,a)（正は画面上で時計回り）。*Px は元画像の画素、そうでないものは解析画像（subject.boxSpace）の画素";
 const quadOf = (M, b) => [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].map(p => applyM(M, p));
 function invM(M, q) { const s2 = M.a * M.a + M.b * M.b, x = q[0] - M.tx, y = q[1] - M.ty; return [(M.a * x + M.b * y) / s2, (-M.b * x + M.a * y) / s2]; }
 function curSubjectBox() {
   if (!st.ref) return null;
   const s = st.last && st.last.subject;
   if (s && s.found && s.corners) return bboxOf(s.corners);
-  if (st.tmpl) return bboxOf(quadOf(st.tmpl.toRef, st.ref.box));
+  if (st.tmpl) return bboxOf(quadOf(st.tmpl.refToShot, st.ref.box));
   return st.ref.box;
 }
 function anaToSrc(b, r = srcRect()) { const fx = r.sw / st.AW, fy = r.sh / st.AH; return [r.sx + b[0] * fx, r.sy + b[1] * fy, (b[2] - b[0]) * fx, (b[3] - b[1]) * fy]; }
@@ -304,7 +340,8 @@ function burstCapture(ms, boxA) {
   return new Promise(resolve => {
     const r = srcRect();
     const cv = document.createElement('canvas'); cv.width = r.sw; cv.height = r.sh;
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d', { colorSpace: 'srgb' });
+    const colorSpace = (ctx.getContextAttributes && ctx.getContextAttributes().colorSpace) || 'srgb';
     const box = boxA || [st.AW * .35, st.AH * .35, st.AW * .65, st.AH * .65];
     const bs = anaToSrc(box, r);
     const frames = []; let best = null;
@@ -322,14 +359,14 @@ function burstCapture(ms, boxA) {
       }
       frames.push(f);
       if (t - t0 < ms) useV ? video.requestVideoFrameCallback(step) : requestAnimationFrame(step);
-      else { st.bursting = false; resolve({ canvas: cv, frames, best, rect: r, settings: st.track.getSettings() }); }
+      else { st.bursting = false; resolve({ canvas: cv, frames, best, rect: r, settings: st.track.getSettings(), colorSpace }); }
     };
     useV ? video.requestVideoFrameCallback(step) : requestAnimationFrame(step);
   });
 }
 function toBlob(cv, fmt) {
   const png = fmt === 'png';
-  return new Promise(res => cv.toBlob(res, png ? 'image/png' : 'image/jpeg', png ? undefined : 0.95));
+  return new Promise(res => cv.toBlob(res, png ? 'image/png' : 'image/jpeg', png ? undefined : JPEG_Q));
 }
 const optFmt = () => $('optFmt').value, extOf = fmt => fmt === 'png' ? 'png' : 'jpg';
 
@@ -367,7 +404,7 @@ function interpret(res) {
   const W = st.AW, ref = st.ref, set = st.set;
   const rCur = rOf(st.lens), rRef = rOf(ref.lens);
   // 基準と直接の対応が十分に取れればそれを使い、取れなければ焦点距離の近い撮影済み画像を経由する
-  let S = res.subject, base = st.tmpl ? st.tmpl.toRef : null, method = st.tmpl && st.tmpl.shotId === ref.id ? 'direct' : 'chain';
+  let S = res.subject, base = st.tmpl ? st.tmpl.refToShot : null, method = st.tmpl && st.tmpl.shotId === ref.id ? 'direct' : 'chain';
   const SR = res.subjectRef;
   if (SR && SR.ok && SR.inliers >= 15 && (!S || !S.ok || SR.inliers >= S.inliers * 0.5)) { S = SR; base = IDM; method = 'direct'; }
   R.subject = { found: !!(S && S.ok && base), method, inliers: S ? S.inliers : 0, matches: S ? S.nMatch : 0 };
@@ -381,7 +418,7 @@ function interpret(res) {
     const rc = boxC(ref.box), cur = applyM(M, rc);
     R.subject.scale = r2(s, 4); R.subject.rotationDeg = r2(theta, 2); R.subject.rms = r2(S.rms, 2);
     R.subject.vsTemplate = { scale: r2(S.s, 4), rotationDeg: r2(S.theta, 2) };
-    R.subject.toRef = { a: r2(M.a, 6), b: r2(M.b, 6), tx: r2(M.tx, 3), ty: r2(M.ty, 3) };
+    R.subject.refToShot = { a: r2(M.a, 6), b: r2(M.b, 6), tx: r2(M.tx, 3), ty: r2(M.ty, 3) };
     R.subject.corners = quadOf(M, ref.box);
     // 被写体を画面上で動かすべき量（目標 − 現在、画像の幅を 1）
     R.subject.moveOnScreen = [r2((rc[0] - cur[0]) / W, 4), r2((rc[1] - cur[1]) / W, 4)];
@@ -389,7 +426,7 @@ function interpret(res) {
     if (set.refDist > 0) {
       const dTarget = set.refDist * rCur / rRef;
       dEst = dTarget / s;
-      R.distance = { ref_m: set.refDist, target_m: r2(dTarget, 3), estimate_m: r2(dEst, 3), move_m: r2(dTarget - dEst, 3) };
+      R.distance = { ref_m: set.refDist, refSource: set.refDistSource || 'unknown', measured_m: (set.annotation && set.annotation.distanceMeasured_m) || null, target_m: r2(dTarget, 3), estimate_m: r2(dEst, 3), move_m: r2(dTarget - dEst, 3) };
     }
   }
   const B = res.bg;
@@ -667,6 +704,7 @@ async function shootRef() {
   if (!$('refDist').value) {
     const z = planZ(); $('refDist').value = (z * rOf(st.lens)).toFixed(2);
   }
+  st.refDistPrefill = $('refDist').value;
   updateShutter(); renderLensBar();
 }
 function setPendingBox(cx, cy) {
@@ -689,7 +727,9 @@ $('btnConfirm').onclick = async () => {
   try {
     const refDist = parseFloat($('refDist').value);
     const setId = 'S' + stamp();
-    st.set = { id: setId, created: new Date().toISOString(), refLens: p.lens, refBox: p.box.map(v => r2(v, 2)), refDist: isFinite(refDist) && refDist > 0 ? refDist : null, AW: st.AW, AH: st.AH, shots: [] };
+    st.set = { id: setId, created: new Date().toISOString(), refLens: p.lens, refBox: p.box.map(v => r2(v, 2)), refTap: p.tap ? p.tap.map(v => r2(v, 2)) : null,
+      refDist: isFinite(refDist) && refDist > 0 ? refDist : null, refDistSource: !(refDist > 0) ? null : $('refDist').value === st.refDistPrefill ? 'plan-suggestion' : 'user-entered',
+      annotation: {}, AW: st.AW, AH: st.AH, shots: [] };
     const shot = await buildShot(p.cap, p.blob, p.fmt, p.mid, { isRef: true, box: p.box, res: null, device: p.device, hwZoom: p.hwZoom, softZoom: p.softZoom });
     releaseCanvas(p.cap.canvas);
     st.pending = null;
@@ -713,15 +753,15 @@ async function updateTemplate() {
   st.tmpl = null;
   if (!st.set || !st.ref || !st.lens) return;
   const rc = rOf(st.lens);
-  const cands = st.set.shots.filter(x => x.mid && x.meta.subject && x.meta.subject.found && x.meta.subject.toRef);
+  const cands = st.set.shots.filter(x => x.mid && x.meta.subject && x.meta.subject.found && r2sOf(x.meta.subject));
   cands.sort((a, b) => Math.abs(Math.log(rOf(a.meta.lens) / rc)) - Math.abs(Math.log(rOf(b.meta.lens) / rc)) || b.meta.index - a.meta.index);
   const pick = cands[0]; if (!pick) return;
-  const toRef = pick.meta.subject.toRef;
-  const q = bboxOf(quadOf(toRef, st.ref.box)), c = boxC(q), h = [(q[2] - q[0]) / 2 * 1.2, (q[3] - q[1]) / 2 * 1.2];
+  const refToShot = r2sOf(pick.meta.subject);
+  const q = bboxOf(quadOf(refToShot, st.ref.box)), c = boxC(q), h = [(q[2] - q[0]) / 2 * 1.2, (q[3] - q[1]) / 2 * 1.2];
   const box = [c[0] - h[0], c[1] - h[1], c[0] + h[0], c[1] + h[1]];
   const g = grayFrom(pick.mid, 0, 0, pick.mid.width, pick.mid.height);
   const r = await work('setRef', { gray: g.buffer, w: st.AW, h: st.AH, box }, [g.buffer]);
-  st.tmpl = { shotId: pick.id, lens: pick.meta.lens, toRef, n: r.n };
+  st.tmpl = { shotId: pick.id, lens: pick.meta.lens, refToShot, n: r.n };
   if (pick.id === st.ref.id) { st.ref.nFeat = r.n; await work('setRef', { slot: 'ref0', gray: null }); }
   else {
     const rb = st.ref.box, rc0 = boxC(rb), hh = [(rb[2] - rb[0]) / 2 * 1.2, (rb[3] - rb[1]) / 2 * 1.2];
@@ -741,16 +781,21 @@ async function buildShot(cap, blob, fmt, mid, o) {
   const bs = [box[0] * W / st.AW, box[1] * H / st.AH, (box[2] - box[0]) * W / st.AW, (box[3] - box[1]) * H / st.AH];
   const meta = {
     app: VERSION, id, setId: set.id, index: idx, isRef: !!o.isRef, refShotId: o.isRef ? id : set.refShotId,
+    schemaVersion: SCHEMA,
     lens, focalRatioToWide: r2(rOf(lens), 4), focalRatioToRef: r2(rOf(lens) / rOf(set.refLens), 4), nominalFocalRatioToWide: r2(LENSES[lens].nominal, 4),
+    measuredFocalRatioToWide: st.calib && st.calib.r[lens] != null ? r2(st.calib.r[lens], 5) : null,
+    focalRatioSource: st.calib && st.calib.r[lens] != null ? `calibration ${st.calib.time}` : 'nominal',
     device: { label: o.device.label, deviceId: o.device.deviceId, substitute: !!o.device.substitute },
     zoom: { hardware: o.hwZoom, softwareCrop: o.softZoom },
     file: `${name}.${extOf(fmt)}`, format: blob.type, bytes: blob.size, resolution: [W, H],
+    color: { canvasColorSpace: cap.colorSpace || 'srgb', jpegQuality: fmt === 'png' ? null : JPEG_Q, note: '映像を sRGB の canvas に描いて書き出した（Display P3 の映像は sRGB に変換される）' },
+    camera: cameraRecord(cap.settings),
     squareCrop: { x: Math.round((W - Math.min(W, H)) / 2), y: Math.round((H - Math.min(W, H)) / 2), size: Math.min(W, H), note: 'モデル入力用の中央の正方形（元画像の画素）' },
     time: cap.best.time, sensors: cap.best.sensors,
     burst: { ms: cap.frames.length ? cap.frames[cap.frames.length - 1].t : 0, frames: cap.frames.length, bestIndex: cap.best.i, bestGyro: cap.best.gyro, bestSharp: cap.best.sharp, score: 'sharp/(1+(gyro/10)^2)', list: cap.frames },
     sharpness: { subject256: r2(lapVar(cap.canvas, ...bs), 2), note: '被写体の枠を長辺256pxに縮小したラプラシアン分散' },
     trackSettings: cap.settings,
-    subject: { box: box.map(v => r2(v, 2)), boxSpace: `analysis ${st.AW}x${st.AH}`, ...(o.isRef ? { found: true, toRef: { ...IDM } } : {}) },
+    subject: { box: box.map(v => r2(v, 2)), boxSpace: `analysis ${st.AW}x${st.AH}`, analysisToImage: [r2(W / st.AW, 5), r2(H / st.AH, 5)], ...(o.isRef ? { found: true, refToShot: { ...IDM } } : {}) },
   };
   if (R) {
     Object.assign(meta.subject, R.subject); delete meta.subject.center;
@@ -758,8 +803,42 @@ async function buildShot(cap, blob, fmt, mid, o) {
     meta.distance = R.distance || null; meta.background = R.background; meta.tilt = R.tilt || null; meta.pose = R.pose || null; meta.translation = R.translation || null;
     meta.analysis = { features: R.nFeat, ms: R.ms };
   }
+  addSubjectGeometry(meta.subject, o.isRef ? set.refTap : null, W, H);
   const thumb = document.createElement('canvas'); thumb.width = 120; thumb.height = 160; thumb.getContext('2d').drawImage(mid, 0, 0, 120, 160);
   return { id, setId: set.id, name, meta, blob, extras: [], mid, thumbURL: thumb.toDataURL('image/jpeg', .7) };
+}
+// 被写体の位置を元画像の正規化座標（0〜1、左上原点）と画素でも残し、変換を両向き・両座標系で書く
+function addSubjectGeometry(sub, tap, W, H) {
+  const AW = st.AW, AH = st.AH, n = p => [r2(p[0] / AW, 5), r2(p[1] / AH, 5)];
+  sub.boxNorm = [r2(sub.box[0] / AW, 5), r2(sub.box[1] / AH, 5), r2(sub.box[2] / AW, 5), r2(sub.box[3] / AH, 5)];
+  if (tap) sub.tapNorm = n(tap);
+  const M = r2sOf(sub);
+  if (!sub.found || !M) return;
+  const rb = st.set.refBox;
+  sub.refToShot = roundM(M);
+  sub.shotToRef = roundM(invSim(M));
+  // 解析画像と元画像は縦横同じ倍率（analysisToImage）。違うときは Px の変換は近似
+  const k = W / AW;
+  sub.refToShotPx = roundM(M, k);
+  sub.shotToRefPx = roundM(invSim(M), k);
+  sub.transformDef = TRANSFORM_DEF;
+  sub.scale = r2(Math.hypot(M.a, M.b), 4); sub.rotationDeg = r2(Math.atan2(M.b, M.a) * 180 / Math.PI, 3);
+  const cs = sub.corners || quadOf(M, rb);
+  sub.cornersNorm = cs.map(n);
+  sub.centerNorm = n(applyM(M, boxC(rb)));
+  if (st.set.refTap) sub.tapInShotNorm = n(applyM(M, st.set.refTap));
+  delete sub.toRef;
+}
+// カメラの制御：使えるもの（capabilities）、要求したもの、実際の値（getSettings）
+const CAM_KEYS = ['whiteBalanceMode', 'colorTemperature', 'exposureMode', 'exposureCompensation', 'exposureTime', 'iso', 'focusMode', 'focusDistance', 'zoom', 'torch'];
+function cameraRecord(settings) {
+  const caps = st.caps || {}, out = { capabilities: {}, requested: { ...(st.camReq || {}) }, settings: {}, notAvailable: [] };
+  for (const k of CAM_KEYS) {
+    if (caps[k] !== undefined) out.capabilities[k] = caps[k]; else out.notAvailable.push(k);
+    if (settings && settings[k] !== undefined) out.settings[k] = settings[k];
+  }
+  out.wbLock = st.wbLock || null;
+  return out;
 }
 const bboxOf = cs => { const xs = cs.map(p => p[0]), ys = cs.map(p => p[1]); return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
 
@@ -841,7 +920,7 @@ async function extraCrop(shot, gMain, box, ms) {
 // ---------- 組 ----------
 function setRecord() {
   const s = st.set;
-  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
+  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
 }
 async function addShot(shot) {
   st.set.shots.push(shot);
@@ -898,6 +977,7 @@ function renderSetPanel() {
     list.appendChild(d);
   }
   $('btnZip').disabled = $('btnZipShare').disabled = $('btnView').disabled = !s || !s.shots.length;
+  renderAnnotation();
   if (s) $('curSetInfo').innerHTML = `${$('curSetInfo').innerHTML}<br>${zipName(s.id)} ・ ${exportNote(s, s.shots.length)}`;
   renderPastSets();
 }
@@ -938,6 +1018,42 @@ async function renderPastSets() {
     bt.append(bv, bz, br, bd); d.appendChild(bt); box.appendChild(d);
   }
 }
+function deviceInfo() {
+  const ua = navigator.userAgent, m = ua.match(/OS (\d+)_(\d+)(?:_(\d+))? like Mac OS X/);
+  return {
+    model: ($('devModel').value || '').trim() || null, modelSource: 'user-entered',
+    iosVersion: m ? [m[1], m[2], m[3]].filter(Boolean).join('.') : null, iosVersionSource: 'userAgent',
+    browser: /CriOS\/([\d.]+)/.test(ua) ? 'Chrome ' + RegExp.$1 : /Version\/([\d.]+).*Safari/.test(ua) ? 'Safari ' + RegExp.$1 : null,
+    standalone: !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches),
+    userAgent: ua, screen: [screen.width, screen.height], devicePixelRatio: devicePixelRatio,
+    app: VERSION, schemaVersion: SCHEMA,
+  };
+}
+// 組の情報
+const ANN = { annMemo: 'memo', annEnv: 'environment', annPeople: 'people', annConsent: 'consent', annRating: 'selfRating', annDist: 'distanceMeasured_m' };
+function renderAnnotation() {
+  const s = st.set, a = (s && s.annotation) || {};
+  $('annSec').style.opacity = s ? 1 : .4;
+  for (const [id, k] of Object.entries(ANN)) { $(id).disabled = !s; $(id).value = a[k] ?? ''; }
+  $('annNote').textContent = s ? `基準の距離 ${s.refDist ?? '未入力'} m（${({ 'plan-suggestion': '距離の目安から自動で入った値', 'user-entered': '撮影前に入力した値' })[s.refDistSource] || '入力元不明'}）。実測した値は上の欄へ。` : '組を始めると入力できます';
+}
+for (const [id, k] of Object.entries(ANN)) $(id).onchange = async () => {
+  const s = st.set; if (!s) return;
+  let v = $(id).value;
+  if (id === 'annDist') v = parseFloat(v) > 0 ? parseFloat(v) : null;
+  else if (v === '') v = null;
+  s.annotation = { ...(s.annotation || {}), [k]: v, updatedAt: new Date().toISOString() };
+  if (id === 'annPeople' && v === 'no' && !s.annotation.consent) { s.annotation.consent = 'not-applicable'; $('annConsent').value = 'not-applicable'; }
+  try {
+    const rec = await idb('sets', 'readonly', x => x.get(s.id));
+    if (rec) { rec.annotation = s.annotation; await idbPut('sets', rec); }
+  } catch (e) { logErr('annotation', e); }
+};
+$('devModel').value = localStorage.getItem('dollyguide.model') || 'iPhone 17 Pro';
+$('devModel').onchange = () => localStorage.setItem('dollyguide.model', $('devModel').value.trim());
+$('optWbLock').checked = localStorage.getItem('dollyguide.wblock') !== '0';
+$('optWbLock').onchange = async () => { localStorage.setItem('dollyguide.wblock', $('optWbLock').checked ? '1' : '0'); if (st.track) { busy('ホワイトバランス'); await lockWb(); busy(); } };
+
 // 倍率ごとに使う1枚。画像確認で選んだもの、選んでいない倍率はいちばん新しいもの
 function selectionOf(setRec, shots) {
   const groups = {};
@@ -962,14 +1078,27 @@ async function buildZip(setRec, shots) {
   const all = [], sel = selectionOf(setRec, shots), chosen = new Set(Object.values(sel.lenses).map(v => v.shotId));
   for (const sh of shots) {
     const L = sel.lenses[sh.meta.lens];
-    const m = { ...sh.meta, selection: { selected: chosen.has(sh.id), take: L ? `v${L.takeFiles.indexOf(sh.meta.file) + 1}` : null, takes: L ? L.takes : 1, source: L ? L.source : null } };
+    const m0 = { ...sh.meta };
+    if (!m0.schemaVersion) {   // v7 までの写真：toRef の名前を直して出す（値は基準→この写真）
+      m0.schemaVersion = 1;
+      if (m0.subject && m0.subject.toRef) { m0.subject = { ...m0.subject, refToShot: m0.subject.toRef, toRefNote: 'schemaVersion 1 の toRef は名前と逆で、実際は基準写真の点 → この写真の点（refToShot と同じ値）' }; }
+    }
+    const m = { ...m0, selection: { selected: chosen.has(sh.id), take: L ? `v${L.takeFiles.indexOf(sh.meta.file) + 1}` : null, takes: L ? L.takes : 1, source: L ? L.source : null } };
     files.push({ name: dir + sh.meta.file, data: sh.blob });
     files.push({ name: dir + sh.name + '.json', data: JSON.stringify(m, null, 1) });
     for (const x of sh.extras || []) if (x.blob) files.push({ name: dir + x.meta.file, data: x.blob });
     all.push(m);
   }
-  const { exportedAt, exportedShots, selection, selectionAt, ...setOut } = setRec;
-  files.unshift({ name: dir + 'set.json', data: JSON.stringify({ set: setOut, selection: sel, shots: all, errors, exportedAt: new Date().toISOString() }, null, 1) });
+  const { exportedAt, exportedShots, selection, selectionAt, calib, annotation, userAgent, ...setOut } = setRec;
+  if (setOut.refTap && setOut.AW) setOut.refTapNorm = [r2(setOut.refTap[0] / setOut.AW, 5), r2(setOut.refTap[1] / setOut.AH, 5)];
+  if (setOut.refBox && setOut.AW) setOut.refBoxNorm = [setOut.refBox[0] / setOut.AW, setOut.refBox[1] / setOut.AH, setOut.refBox[2] / setOut.AW, setOut.refBox[3] / setOut.AH].map(v => r2(v, 5));
+  const selected = Object.fromEntries(Object.entries(sel.lenses).map(([k, v]) => [k, v.file]));
+  const dev = deviceInfo();
+  files.unshift(
+    { name: dir + 'README.md', data: README_MD },
+    { name: dir + 'calibration.json', data: JSON.stringify({ schemaVersion: SCHEMA, calibrated: !!calib, calibration: calib || null, nominal: Object.fromEntries(ORDER.map(k => [k, r2(LENSES[k].nominal, 5)])), note: calib ? '各レンズの 1x に対する焦点距離の比（r）と光軸のずれ（o、画像の幅を1）。この組を書き出した時点の値' : 'キャリブレーション未実施。写真の focalRatioToWide は公称値' }, null, 1) },
+    { name: dir + 'set.json', data: JSON.stringify({ schemaVersion: SCHEMA, app: VERSION, set: setOut, annotation: annotation || {}, device: dev, exportDeviceNote: 'device は ZIP を書き出した時点の端末の情報', selected, selection: sel, shots: all, errors, exportedAt: new Date().toISOString() }, null, 1) },
+  );
   return ZipStore.build(files);
 }
 async function downloadZip(setRec, shots, share) {
@@ -1020,7 +1149,7 @@ async function resumeSet(s, shots) {
   busy('組を読み込み中');
   try {
     shots.sort((a, b) => a.meta.index - b.meta.index);
-    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, shots: [] };
+    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, shots: [] };
     for (const x of shots) {
       const bmp = await createImageBitmap(x.blob);
       const mid = document.createElement('canvas'); mid.width = s.AW * 2.25; mid.height = s.AH * 2.25;
@@ -1239,7 +1368,7 @@ $('btnCalib').onclick = async () => {
       mids[k] = makeMid(cap.canvas); releaseCanvas(cap.canvas);
     }
     out.textContent = '対応づけ中…';
-    const r = { '1x': 1 }, o = { '1x': [0, 0] }, lines = [];
+    const r = { '1x': 1 }, o = { '1x': [0, 0] }, lines = [], pairsOut = [];
     const pairs = [['0.5x', '1x'], ['1x', '2x'], ['2x', '4x']].filter(([a, b]) => mids[a] && mids[b]);
     let allOk = true;
     for (const [A, B] of pairs) {
@@ -1251,11 +1380,12 @@ $('btnCalib').onclick = async () => {
       const c = [st.AW / 2, st.AH / 2], mc = applyM(m, c), tn = [(mc[0] - c[0]) / st.AW, (mc[1] - c[1]) / st.AW], s = m.s;
       if (A === '0.5x') { r[A] = s * r[B] / q; o[A] = [tn[0] / q, tn[1] / q]; }
       else { r[B] = q * r[A] / s; o[B] = [(q * o[A][0] - tn[0]) / s, (q * o[A][1] - tn[1]) / s]; }
+      pairsOut.push({ from: B, to: A, nominalRatio: r2(q, 5), residualScale: r2(s, 5), rotationDeg: r2(m.theta, 3), inliers: m.inliers, matches: m.nMatch, centerShiftNorm: tn.map(v => r2(v, 5)) });
       lines.push(`${A}→${B}: 名目比 ${q.toFixed(4)} 残差倍率 ${s.toFixed(4)} 回転 ${m.theta.toFixed(2)}° 内点 ${m.inliers}/${m.nMatch}`);
     }
     if (!r['2x'] && mids['2x']) allOk = false;
     if (allOk) {
-      st.calib = { r, o, time: new Date().toISOString(), detail: lines.join('\n') };
+      st.calib = { r, o, time: new Date().toISOString(), detail: lines.join('\n'), pairs: pairsOut, device: deviceInfo(), method: '同じ位置から各レンズを0.5秒連写し、隣のレンズどうしを特徴点で対応づけた（解析画像 ' + st.AW + 'x' + st.AH + '）' };
       localStorage.setItem('dollyguide.calib', JSON.stringify(st.calib));
       renderCalib(); renderPlan();
       out.textContent += '\n\n保存しました。';

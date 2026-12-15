@@ -72,6 +72,9 @@
   <section>
     <h3>撮影の設定</h3>
     <label class="row"><input type="checkbox" id="optSquare" checked> 中央の正方形（モデルに入れる範囲）の外を暗くする。保存する画像は元の大きさのまま</label>
+    <label class="row"><input type="checkbox" id="optWbLock" checked> ホワイトバランスを固定する（レンズを開いて約0.8秒後の自動の値で止める。レンズごとに別々）</label>
+    <div class="row">端末の機種 <input type="text" id="devModel" size="14" placeholder="iPhone 17 Pro"></div>
+    <div class="note">機種はブラウザから分からないので、ここに入れた値を記録します。iOS のバージョンは自動で読みます。</div>
     <div class="row">画像の形式 <select id="optFmt"><option value="jpeg">JPEG 品質0.95</option><option value="png">PNG</option></select></div>
     <div class="row">連写 <select id="optBurst"><option value="500">0.5秒</option><option value="800" selected>0.8秒</option><option value="1000">1秒</option></select>（ジャイロとシャープネスで最良の1枚を残す）</div>
     <label class="row"><input type="checkbox" id="opt2xPhoto"> 2x では ImageCapture.takePhoto（写真処理あり）も撮る</label>
@@ -99,6 +102,16 @@
       <button id="btnNewSet">新しい組を始める</button>
     </div>
     <div id="zipMsg" class="note"></div>
+  </section>
+  <section id="annSec">
+    <h3>組の情報（set.json に入ります）</h3>
+    <div class="row">メモ <input type="text" id="annMemo" style="flex:1" placeholder="場面の短い説明"></div>
+    <div class="row">場所 <select id="annEnv"><option value="">未入力</option><option value="indoor">屋内</option><option value="outdoor">屋外</option></select>
+      人物 <select id="annPeople"><option value="">未入力</option><option value="no">写っていない</option><option value="yes">写っている</option></select></div>
+    <div class="row">人物の許諾 <select id="annConsent"><option value="">未入力</option><option value="publish">論文に載せてよい</option><option value="numbers-only">数値だけ</option><option value="none">なし</option><option value="not-applicable">人物なし</option></select></div>
+    <div class="row">自己評価 <select id="annRating"><option value="">未入力</option><option value="good">良い</option><option value="unsure">やや不安</option><option value="bad">だめ</option></select></div>
+    <div class="row">基準の距離をメジャーで測った値 <input type="number" id="annDist" step="0.001" min="0" style="width:6em"> m</div>
+    <div id="annNote" class="note"></div>
   </section>
   <section>
     <h3>保存されている組（この端末）</h3>
@@ -143,6 +156,7 @@
 
 <div id="toast"></div>
 <script src="./zip.js?v=1"></script>
-<script src="./app.js?v=7"></script>
+<script src="./readme.js?v=1"></script>
+<script src="./app.js?v=8"></script>
 </body>
 </html>
