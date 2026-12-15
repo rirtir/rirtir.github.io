@@ -241,7 +241,7 @@ const applyM = (M, x, y) => [M.a * x - M.b * y + M.tx, M.b * x + M.a * y + M.ty]
 function expand(r, f) { const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2, hw = (r[2] - r[0]) / 2 * f, hh = (r[3] - r[1]) / 2 * f; return [cx - hw, cy - hh, cx + hw, cy + hh]; }
 
 // ---------- 状態 ----------
-let REF = null, REFBOX = null, BG = null;
+let REF = null, REFBOX = null, BG = null, REF0 = null;  // REF0：基準画像そのもの（直接の対応づけ用）
 
 self.onmessage = e => {
   const { id, type } = e.data;
@@ -249,10 +249,9 @@ self.onmessage = e => {
   let out = {};
   try {
     if (type === 'setRef') {
-      const { gray, w, h, box } = e.data;
-      REFBOX = box;
-      REF = extract(new Uint8Array(gray), w, h, { n: 1500, include: expand(box, 1.0) });
-      out = { n: REF.n };
+      const { gray, w, h, box, slot } = e.data;
+      if (slot === 'ref0') { REF0 = gray ? extract(new Uint8Array(gray), w, h, { n: 1500, include: box }) : null; out = { n: REF0 ? REF0.n : 0 }; }
+      else { REFBOX = box; REF = extract(new Uint8Array(gray), w, h, { n: 1500, include: box }); out = { n: REF.n }; }
     } else if (type === 'setBg') {
       const { gray, w, h, valid, exclude } = e.data;
       if (!gray) { BG = null; out = { n: 0 }; }
@@ -272,6 +271,7 @@ self.onmessage = e => {
           subjBox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
         }
       }
+      if (REF0) out.subjectRef = solve(REF0, cur, Math.max(3, w / 120));
       if (BG) {
         // 現フレームの被写体付近を除外して遠景だけで対応づける
         const ex = subjBox ? expand(subjBox, 1.2) : null;

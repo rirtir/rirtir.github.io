@@ -34,7 +34,7 @@ button.icon { padding:8px 10px; }
 .m .v { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .m.big { grid-column:1/3; }
 .m.big .v { font-size:22px; font-weight:bold; }
-.m.small { grid-column:1/3; }
+.m.small, .m.wide { grid-column:1/3; }
 .m.small .v { font-size:11px; color:#888; white-space:normal; }
 .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); } .na { color:#777; }
 

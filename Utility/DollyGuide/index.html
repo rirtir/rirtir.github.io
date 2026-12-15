@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000">
 <title>ドリーズーム撮影ガイド</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=2">
+<link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body>
 <div id="app">
@@ -25,9 +25,9 @@
 
   <div id="metrics">
     <div class="m big" id="mDist"><span class="k">距離</span><span class="v">—</span></div>
-    <div class="m" id="mPos"><span class="k">位置</span><span class="v">—</span></div>
-    <div class="m" id="mTilt"><span class="k">傾き</span><span class="v">—</span></div>
-    <div class="m" id="mBg"><span class="k">遠景</span><span class="v">—</span></div>
+    <div class="m" id="mTilt"><span class="k">向き</span><span class="v">—</span></div>
+    <div class="m" id="mPos"><span class="k">平行移動</span><span class="v">—</span></div>
+    <div class="m wide" id="mBg"><span class="k">被写体</span><span class="v">—</span></div>
     <div class="m small" id="mInfo"><span class="v">—</span></div>
   </div>
 
@@ -66,10 +66,11 @@
   </section>
   <section>
     <h3>撮影の設定</h3>
+    <label class="row"><input type="checkbox" id="optSquare" checked> 中央の正方形（モデルに入れる範囲）の外を暗くする。保存する画像は元の大きさのまま</label>
     <div class="row">画像の形式 <select id="optFmt"><option value="jpeg">JPEG 品質0.95</option><option value="png">PNG</option></select></div>
     <div class="row">連写 <select id="optBurst"><option value="500">0.5秒</option><option value="800" selected>0.8秒</option><option value="1000">1秒</option></select>（ジャイロとシャープネスで最良の1枚を残す）</div>
-    <label class="row"><input type="checkbox" id="opt2xPhoto" checked> 2x では ImageCapture.takePhoto（写真処理あり）も撮る</label>
-    <label class="row"><input type="checkbox" id="opt2xCrop" checked> 2x では 1x の中央切り出しも撮る</label>
+    <label class="row"><input type="checkbox" id="opt2xPhoto"> 2x では ImageCapture.takePhoto（写真処理あり）も撮る</label>
+    <label class="row"><input type="checkbox" id="opt2xCrop"> 2x では 1x の中央切り出しも撮る</label>
     <label class="row"><input type="checkbox" id="optAllPhoto"> ほかのレンズでも takePhoto を撮る</label>
     <div class="note">takePhoto は1枚に約2秒かかります。撮り終わるまで動かないでください。追加の画像は別ファイルとして保存し、本番の画像との倍率・鮮明度の比較をメタデータに残します。</div>
   </section>
@@ -117,6 +118,6 @@
 
 <div id="toast"></div>
 <script src="./zip.js?v=1"></script>
-<script src="./app.js?v=2"></script>
+<script src="./app.js?v=3"></script>
 </body>
 </html>

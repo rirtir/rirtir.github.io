@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v2';
+const VERSION = 'DollyGuide v3';
 const $ = id => document.getElementById(id);
 const video = $('video'), overlay = $('overlay');
 const r2 = (v, d = 3) => (v == null || !isFinite(v)) ? null : Math.round(v * 10 ** d) / 10 ** d;
@@ -74,23 +74,55 @@ window.addEventListener('deviceorientation', e => {
   sens.o = { alpha: e.alpha, beta: e.beta, gamma: e.gamma, compass: e.webkitCompassHeading ?? null };
 });
 function gyroMag() { const m = sens.m; return m && m.ra != null ? Math.hypot(m.ra, m.rb, m.rg) : null; }
+// カメラの向き（deviceorientation の α・β・γ から回転行列を作って求める。縦持ちで β≈90° のときに
+// α と γ が不安定になる（ジンバルロック）のを避けるため、角度を直接引き算しない）
+// yaw：右を向くと正、pitch：上を向くと正、roll：画面を見て時計回りに傾けると正
+function camPose() {
+  const o = sens.o; if (!o || o.alpha == null || o.beta == null) return null;
+  const d = Math.PI / 180, ca = Math.cos(o.alpha * d), sa = Math.sin(o.alpha * d), cb = Math.cos(o.beta * d), sb = Math.sin(o.beta * d), cg = Math.cos(o.gamma * d), sg = Math.sin(o.gamma * d);
+  // R = Rz(α)·Rx(β)·Ry(γ)（端末座標 → 地球座標）。背面カメラは端末の -z 方向
+  const v = [-(ca * sg + sa * sb * cg), -(sa * sg - ca * sb * cg), -cb * cg];
+  const right = [ca * cg - sa * sb * sg, sa * cg + ca * sb * sg, -cb * sg];
+  const up = [-sa * cb, ca * cb, sb];
+  return { yaw: Math.atan2(v[0], v[1]) / d, pitch: Math.asin(Math.max(-1, Math.min(1, v[2]))) / d, roll: Math.atan2(-right[2], up[2]) / d };
+}
+// 重力（加速度センサー）からのロール・ピッチ（記録用）。iOS の accelerationIncludingGravity は重力の向き（下向き）
 function rollPitch() {
   const m = sens.m; if (!m || m.gx == null) return null;
-  // 縦持ち・背面カメラを正面に向けた状態で 0。roll：時計回りに傾けると正、pitch：上を向けると正
-  return { roll: Math.atan2(m.gx, -m.gy) * 180 / Math.PI, pitch: Math.atan2(-m.gz, Math.hypot(m.gx, m.gy)) * 180 / Math.PI };
+  return { roll: Math.atan2(m.gx, -m.gy) * 180 / Math.PI, pitch: Math.atan2(m.gz, Math.hypot(m.gx, m.gy)) * 180 / Math.PI };
 }
+const SESSION = Math.random().toString(36).slice(2, 10); // ヨーの基準はページを開き直すと変わる
 function sensorSnapshot() {
-  const rp = rollPitch();
+  const rp = rollPitch(), pose = camPose();
   return {
+    session: SESSION,
+    pose: pose && { yaw: r2(pose.yaw, 3), pitch: r2(pose.pitch, 3), roll: r2(pose.roll, 3) },
     roll: rp && r2(rp.roll, 2), pitch: rp && r2(rp.pitch, 2), gyroMag: r2(gyroMag(), 2),
     motion: sens.m && Object.fromEntries(Object.entries(sens.m).map(([k, v]) => [k, r2(v, 4)])),
     orientation: sens.o && Object.fromEntries(Object.entries(sens.o).map(([k, v]) => [k, r2(v, 3)])),
   };
 }
+// 基準に対する向きの差（今の値 − 基準）
+function poseDiff() {
+  const p = camPose(), b = st.ref && st.ref.sensors && st.ref.sensors.pose;
+  if (!p) return null;
+  if (!b) return { yaw: null, pitch: p.pitch, roll: p.roll, absolute: true };
+  return { yaw: st.ref.sensors.session === SESSION ? wrap180(p.yaw - b.yaw) : null, pitch: p.pitch - b.pitch, roll: wrap180(p.roll - b.roll) };
+}
+// 表示用のならし（指数移動平均）
+const smo = {};
+function smooth(key, v, tau = 0.5) {
+  const now = performance.now(), o = smo[key];
+  if (v == null || !isFinite(v)) { delete smo[key]; return null; }
+  if (!o || now - o.t > 1500) { smo[key] = { v, t: now }; return v; }
+  o.v += (v - o.v) * (1 - Math.exp(-(now - o.t) / 1000 / tau)); o.t = now; return o.v;
+}
+const smoothed = key => smo[key] ? smo[key].v : null;
+function resetSmooth() { for (const k in smo) delete smo[k]; }
 const wrap180 = a => ((a + 540) % 360) - 180;
 
 // ---------- Worker ----------
-const worker = new Worker('./worker.js?v=2');
+const worker = new Worker('./worker.js?v=3');
 let wid = 0; const wcb = new Map();
 worker.onmessage = e => { const f = wcb.get(e.data.id); if (f) { wcb.delete(e.data.id); f(e.data.out); } };
 worker.onerror = e => logErr('worker', e.message);
@@ -177,7 +209,7 @@ async function openLens(key) {
     await setZoom(L.zoom);
     st.lens = key;
     updateDims();
-    st.last = null; st.lastRes = null;
+    st.last = null; st.lastRes = null; resetSmooth();
     await updateBg(); await updateTemplate();
     renderLensBar(); renderPlan();
   } finally { st.switching = false; }
@@ -314,23 +346,37 @@ function loop() {
     work('frame', { gray: g.buffer, w: st.AW, h: st.AH }, [g.buffer]).then(res => {
       st.busy = false; frameCount++;
       if (res.error) { logErr('frame', res.error); return; }
-      st.lastRes = res; st.last = interpret(res); renderMetrics();
+      st.lastRes = res; st.last = interpret(res); feedSmoothed(st.last);
     });
   }
-  if (now - lastDraw > 66) { lastDraw = now; drawOverlay(); if (st.phase !== 'guide') renderMetrics(); }
+  if (now - lastDraw > 66) { lastDraw = now; updateSmoothed(); drawOverlay(); renderMetrics(); }
 }
 
+// 被写体のずれ（画面上で動かすべき量 mx,my）から、カメラの向きの差で説明できる分を引くと平行移動の分が残る。
+// 返り値はカメラを動かすべき量（正：右・下）。dEst（被写体までの距離）があれば m、無ければ距離に対する比
+function translationFrom(mx, my, yawDiff, pitchDiff, rCur, dEst) {
+  const f = rCur * FWIDE_NORM, d = Math.PI / 180;
+  const ex = -mx - (yawDiff == null ? NaN : -Math.tan(yawDiff * d) * f);
+  const ey = -my - Math.tan(pitchDiff * d) * f;
+  const out = { ratio: [isFinite(ex) ? r2(ex / f, 4) : null, r2(ey / f, 4)] };
+  if (dEst) out.m = [isFinite(ex) ? r2(ex / f * dEst, 3) : null, r2(ey / f * dEst, 3)];
+  return out;
+}
 function interpret(res) {
   const R = { nFeat: res.nFeat, ms: res.ms };
   const W = st.AW, ref = st.ref, set = st.set;
   const rCur = rOf(st.lens), rRef = rOf(ref.lens);
-  const S = res.subject;
-  R.subject = { found: !!(S && S.ok), inliers: S ? S.inliers : 0, matches: S ? S.nMatch : 0 };
+  // 基準と直接の対応が十分に取れればそれを使い、取れなければ焦点距離の近い撮影済み画像を経由する
+  let S = res.subject, base = st.tmpl ? st.tmpl.toRef : null, method = st.tmpl && st.tmpl.shotId === ref.id ? 'direct' : 'chain';
+  const SR = res.subjectRef;
+  if (SR && SR.ok && SR.inliers >= 15 && (!S || !S.ok || SR.inliers >= S.inliers * 0.5)) { S = SR; base = IDM; method = 'direct'; }
+  R.subject = { found: !!(S && S.ok && base), method, inliers: S ? S.inliers : 0, matches: S ? S.nMatch : 0 };
+  if (SR) R.subject.directToRef = { ok: !!SR.ok, inliers: SR.inliers, scale: r2(SR.s, 4) };
   let dEst = null;
-  if (st.tmpl) R.subject.templateShotId = st.tmpl.shotId;
-  if (S && S.ok && st.tmpl) {
+  if (st.tmpl) R.subject.templateShotId = method === 'direct' ? ref.id : st.tmpl.shotId;
+  if (R.subject.found) {
     // 今のフレーム ← 比べた画像 ← 基準 をつないで、基準に対する変換にする
-    const M = composeM(S, st.tmpl.toRef);
+    const M = composeM(S, base);
     const s = Math.hypot(M.a, M.b), theta = Math.atan2(M.b, M.a) * 180 / Math.PI;
     const rc = boxC(ref.box), cur = applyM(M, rc);
     R.subject.scale = r2(s, 4); R.subject.rotationDeg = r2(theta, 2); R.subject.rms = r2(S.rms, 2);
@@ -367,53 +413,105 @@ function interpret(res) {
     }
   }
   const rp = rollPitch();
-  if (rp && ref.sensors && ref.sensors.roll != null) {
-    R.tilt = { rollDiff: r2(rp.roll - ref.sensors.roll, 2), pitchDiff: r2(rp.pitch - ref.sensors.pitch, 2) };
-    if (sens.o && ref.sensors.orientation && ref.sensors.orientation.alpha != null) R.tilt.alphaDiff = r2(wrap180(sens.o.alpha - ref.sensors.orientation.alpha), 2);
+  if (rp && ref.sensors && ref.sensors.roll != null) R.tilt = { rollDiff: r2(rp.roll - ref.sensors.roll, 2), pitchDiff: r2(rp.pitch - ref.sensors.pitch, 2), note: '重力から' };
+  const pd = poseDiff();
+  if (pd && !pd.absolute) {
+    R.pose = { yawDiff: r2(pd.yaw, 3), pitchDiff: r2(pd.pitch, 3), rollDiff: r2(pd.roll, 3), yawValid: pd.yaw != null, note: '基準との向きの差（deviceorientation）。yaw 右・pitch 上・roll 時計回りが正' };
+    if (R.subject.found) {
+      const t = translationFrom(R.subject.moveOnScreen[0], R.subject.moveOnScreen[1], pd.yaw, pd.pitch, rCur, dEst);
+      if (t) R.translation = { fromSensors: t };
+    }
   }
+  if (R.background.lateral_m) (R.translation = R.translation || {}).fromBackground = { onScreen: R.background.translationOnScreen, m: R.background.lateral_m };
   return R;
 }
 const grade = (v, th) => v == null ? 'na' : Math.abs(v) < th[0] ? 'ok' : Math.abs(v) < th[1] ? 'warn' : 'bad';
 function setM(id, html, cls) { const v = $(id).querySelector('.v'); v.innerHTML = html; v.className = 'v ' + (cls || ''); }
 const sgn = v => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
-function renderMetrics() {
+let lastText = 0;
+const arrowsX = v => v >= 0 ? '→' : '←', arrowsY = v => v >= 0 ? '↓' : '↑';
+const cm = v => Math.abs(v) >= 1 ? Math.abs(v).toFixed(2) + 'm' : Math.round(Math.abs(v) * 100) + 'cm';
+// 表示用の値（ならした値）。センサーは毎描画、特徴点は結果が来るたびに更新
+function updateSmoothed() {
+  const pd = poseDiff();
+  smooth('yaw', pd && pd.yaw, 0.35); smooth('pitch', pd && pd.pitch, 0.35); smooth('roll', pd && pd.roll, 0.35);
+}
+function feedSmoothed(R) {
+  const S = R.subject;
+  smooth('scale', S.found ? S.scale : null, 0.6);
+  smooth('mx', S.found ? S.moveOnScreen[0] : null, 0.6); smooth('my', S.found ? S.moveOnScreen[1] : null, 0.6);
+  smooth('dmove', R.distance ? R.distance.move_m : null, 0.6);
+  const B = R.background;
+  smooth('bgx', B.available ? B.turnDeg[0] : null, 0.6); smooth('bgy', B.available ? B.turnDeg[1] : null, 0.6);
+}
+// 平行移動（ならした値から）：カメラを動かすべき量
+function smoothedTranslation() {
+  const mx = smoothed('mx'), my = smoothed('my'); if (mx == null || st.phase !== 'guide') return null;
+  const d = st.set && st.set.refDist ? st.set.refDist * rOf(st.lens) / rOf(st.ref.lens) : null;
+  const sc = smoothed('scale');
+  return translationFrom(mx, my, smoothed('yaw'), smoothed('pitch') ?? 0, rOf(st.lens), d && sc ? d / sc : d);
+}
+function renderMetrics(force) {
+  const now = performance.now();
+  if (!force && now - lastText < 250) return;
+  lastText = now;
+  const gm = gyroMag();
   if (st.phase !== 'guide' || !st.ref) {
     setM('mDist', st.phase === 'select' ? '被写体をタップ' : st.phase === 'noref' ? '基準を撮る' : '—', 'na');
-    const rp = rollPitch();
+    const pd = poseDiff();
     setM('mPos', '—', 'na'); setM('mBg', '—', 'na');
-    setM('mTilt', rp ? `ロール ${sgn(rp.roll)}° ピッチ ${sgn(rp.pitch)}°` : '—', rp ? grade(rp.roll, TH.tilt) : 'na');
-    setM('mInfo', `${st.lens || ''} ${video.videoWidth}×${video.videoHeight}${st.softZoom !== 1 ? ' 切り出し' + st.softZoom + 'x' : ''}  回転 ${gyroMag() != null ? gyroMag().toFixed(1) : '—'}°/s${st.testMode ? '  [代用カメラ]' : ''}`);
+    setM('mTilt', pd ? `上下 ${sgn(pd.pitch)}° 傾き ${sgn(pd.roll)}°` : '（センサーなし）', pd ? grade(pd.roll, TH.tilt) : 'na');
+    setM('mInfo', `${st.lens || ''} ${video.videoWidth}×${video.videoHeight}${st.softZoom !== 1 ? ' 切り出し' + st.softZoom + 'x' : ''}  手ぶれ ${gm != null ? gm.toFixed(1) : '—'}°/s${st.testMode ? '  [代用カメラ]' : ''}`);
     return;
   }
-  const R = st.last; if (!R) return;
-  const S = R.subject;
-  if (!S.found) setM('mDist', `被写体が見つからない（${S.inliers}/${S.matches}）`, 'bad');
-  else if (R.distance) {
-    const mv = R.distance.move_m, cls = grade(S.scale - 1, TH.scale);
-    setM('mDist', `${Math.abs(mv) < 0.005 ? 'ちょうど' : `あと ${Math.abs(mv) >= 1 ? Math.abs(mv).toFixed(2) + ' m' : Math.round(Math.abs(mv) * 100) + ' cm'} ${mv > 0 ? '後ろへ' : '前へ'}`} <small>×${S.scale.toFixed(3)} 目標 ${R.distance.target_m.toFixed(2)}m</small>`, cls);
-  } else setM('mDist', `大きさ ×${S.scale.toFixed(3)}（${S.scale > 1 ? '後ろへ' : '前へ'}）`, grade(S.scale - 1, TH.scale));
-  if (S.found) {
-    const [mx, my] = S.moveOnScreen, mag = Math.hypot(mx, my);
-    setM('mPos', `${mx >= 0 ? '→' : '←'}${Math.abs(mx * 100).toFixed(1)}% ${my >= 0 ? '↓' : '↑'}${Math.abs(my * 100).toFixed(1)}%`, grade(mag, TH.pos));
+  const R = st.last;
+  // 距離
+  const sc = smoothed('scale'), dm = smoothed('dmove');
+  if (sc == null) setM('mDist', R ? `被写体が見つからない（${R.subject.inliers}/${R.subject.matches}）` : '…', 'bad');
+  else if (dm != null) setM('mDist', `${Math.abs(dm) < 0.005 ? 'ちょうど' : `あと ${cm(dm)} ${dm > 0 ? '後ろへ' : '前へ'}`} <small>×${sc.toFixed(3)}</small>`, grade(sc - 1, TH.scale));
+  else setM('mDist', `大きさ ×${sc.toFixed(3)}（${sc > 1 ? '後ろへ' : '前へ'}）`, grade(sc - 1, TH.scale));
+  // 向き（カメラを回す向き）
+  const y = smoothed('yaw'), p = smoothed('pitch'), r = smoothed('roll');
+  if (p != null) {
+    const parts = [];
+    parts.push(y == null ? '左右 不明' : `${y > 0 ? '←' : '→'}${Math.abs(y).toFixed(1)}°`);
+    parts.push(`${p > 0 ? '↓' : '↑'}${Math.abs(p).toFixed(1)}°`);
+    parts.push(`${r > 0 ? '⟲' : '⟳'}${Math.abs(r).toFixed(1)}°`);
+    setM('mTilt', parts.join(' '), grade(Math.max(Math.abs(y ?? 0), Math.abs(p), Math.abs(r)), TH.tilt));
+  } else setM('mTilt', '（センサーなし）', 'na');
+  // 平行移動（カメラを動かす向き）
+  const T = smoothedTranslation();
+  if (T) {
+    const v = T.m || T.ratio, fmt = T.m ? cm : (x => (Math.abs(x) * 100).toFixed(1) + '%');
+    const sx = v[0] == null ? '左右 不明' : `${arrowsX(v[0])}${fmt(v[0])}`;
+    const mag = Math.max(Math.abs(T.ratio[0] ?? 0), Math.abs(T.ratio[1]));
+    setM('mPos', `${sx} ${arrowsY(v[1])}${fmt(v[1])}`, grade(mag, [0.01, 0.03]));
   } else setM('mPos', '—', 'na');
-  if (R.tilt) {
-    const t = R.tilt, g = grade(Math.max(Math.abs(t.rollDiff), Math.abs(t.pitchDiff)), TH.tilt);
-    setM('mTilt', `ロール ${sgn(t.rollDiff)}° ピッチ ${sgn(t.pitchDiff)}°`, g);
-  } else setM('mTilt', '—', 'na');
-  const B = R.background;
-  if (B.available) {
-    const [ty, tp] = B.turnDeg;
-    let s = `向き ${ty >= 0 ? '右' : '左'}${Math.abs(ty).toFixed(1)}° ${tp >= 0 ? '下' : '上'}${Math.abs(tp).toFixed(1)}°`;
-    if (B.lateral_m) s += ` 横${B.lateral_m[0] >= 0 ? '右' : '左'}${Math.round(Math.abs(B.lateral_m[0]) * 100)} 縦${B.lateral_m[1] >= 0 ? '下' : '上'}${Math.round(Math.abs(B.lateral_m[1]) * 100)}cm`;
-    setM('mBg', s, grade(Math.max(Math.abs(ty), Math.abs(tp)), TH.bg));
-  } else setM('mBg', `判定不可（${B.reason}）`, 'na');
-  setM('mInfo', `${st.lens}${st.softZoom !== 1 ? '(切り出し)' : ''} 比較 ${st.tmpl ? st.tmpl.lens + '#' + st.tmpl.shotId.slice(-2) : '—'} 解析 ${st.fps.toFixed(1)}fps ${R.ms}ms 特徴 ${R.nFeat} 被写体 ${S.inliers}/${S.matches}` +
-    (B.available ? ` 遠景 ${B.inliers}点 ×${B.scale.toFixed(3)}（比較 k=${B.k}）` : '') +
-    (R.tilt && R.tilt.alphaDiff != null ? ` センサー向き差 ${sgn(R.tilt.alphaDiff)}°` : '') +
-    ` 回転 ${gyroMag() != null ? gyroMag().toFixed(1) : '—'}°/s${st.testMode ? ' [代用カメラ]' : ''}`);
+  // 被写体の画面上の位置と遠景
+  const mx = smoothed('mx'), my = smoothed('my');
+  let bs = mx != null ? `画面 ${arrowsX(mx)}${Math.abs(mx * 100).toFixed(1)}% ${arrowsY(my)}${Math.abs(my * 100).toFixed(1)}%` : '画面 —';
+  const bx = smoothed('bgx'), by = smoothed('bgy');
+  bs += bx != null ? ` 遠景 ${bx >= 0 ? '→' : '←'}${Math.abs(bx).toFixed(1)}° ${by >= 0 ? '↓' : '↑'}${Math.abs(by).toFixed(1)}°` : '';
+  setM('mBg', bs, mx != null ? grade(Math.hypot(mx, my), TH.pos) : 'na');
+  if (R) {
+    const S = R.subject, B = R.background;
+    setM('mInfo', `${st.lens}${st.softZoom !== 1 ? '(切り出し)' : ''} 比較 ${S.method === 'direct' ? '基準と直接' : st.tmpl ? st.tmpl.lens + '#' + st.tmpl.shotId.slice(-2) + ' 経由' : '—'} 被写体 ${S.inliers}/${S.matches} 解析 ${st.fps.toFixed(1)}fps ${R.ms}ms` +
+      (B.available ? ` 遠景 ${B.inliers}点 ×${B.scale.toFixed(3)}` : ` 遠景 判定不可（${B.reason}）`) +
+      (y == null && p != null ? ' ※左右の向きはページを開き直したため不明' : '') +
+      ` 手ぶれ ${gm != null ? gm.toFixed(1) : '—'}°/s${st.testMode ? ' [代用カメラ]' : ''}`);
+  }
 }
 
 // ---------- 描画 ----------
+// モデルに入れる中央の正方形（解析座標）
+function squareRect() { const sd = Math.min(st.AW, st.AH); return [(st.AW - sd) / 2, (st.AH - sd) / 2, (st.AW + sd) / 2, (st.AH + sd) / 2]; }
+function shadeOutsideSquare(c, k, W, H) {
+  if (!$('optSquare').checked) return;
+  const q = squareRect().map(v => v * k);
+  c.fillStyle = 'rgba(0,0,0,.6)';
+  c.fillRect(0, 0, W, q[1]); c.fillRect(0, q[3], W, H - q[3]); c.fillRect(0, q[1], q[0], q[3] - q[1]); c.fillRect(q[2], q[1], W - q[2], q[3] - q[1]);
+  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1; c.strokeRect(q[0], q[1], q[2] - q[0], q[3] - q[1]);
+}
 function stageScale() { return overlay.clientWidth / st.AW; }
 function drawOverlay() {
   const dpr = devicePixelRatio || 1, W = overlay.clientWidth, H = overlay.clientHeight;
@@ -424,12 +522,17 @@ function drawOverlay() {
   const S = p => [p[0] * k, p[1] * k];
   if (st.phase === 'select' && st.pending) {
     c.drawImage(st.pending.mid, 0, 0, W, H);
+    shadeOutsideSquare(c, k, W, H);
     if (st.pending.box) { const b = st.pending.box; c.strokeStyle = '#ff0'; c.lineWidth = 2; c.strokeRect(b[0] * k, b[1] * k, (b[2] - b[0]) * k, (b[3] - b[1]) * k); }
     return;
   }
   // 三分割と中心
   c.strokeStyle = 'rgba(255,255,255,.18)'; c.lineWidth = 1;
-  for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(W * i / 3, 0); c.lineTo(W * i / 3, H); c.moveTo(0, H * i / 3); c.lineTo(W, H * i / 3); c.stroke(); }
+  if ($('optSquare').checked) { // 正方形の三分割
+    const q = squareRect().map(v => v * k), sw = q[2] - q[0];
+    for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(q[0] + sw * i / 3, q[1]); c.lineTo(q[0] + sw * i / 3, q[3]); c.moveTo(q[0], q[1] + sw * i / 3); c.lineTo(q[2], q[1] + sw * i / 3); c.stroke(); }
+  } else for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(W * i / 3, 0); c.lineTo(W * i / 3, H); c.moveTo(0, H * i / 3); c.lineTo(W, H * i / 3); c.stroke(); }
+  shadeOutsideSquare(c, k, W, H);
   if (st.phase === 'guide' && st.ref) {
     const ref = st.ref, b = ref.box;
     const alpha = $('onion').value / 100;
@@ -443,7 +546,7 @@ function drawOverlay() {
     c.strokeRect(b[0] * k, b[1] * k, (b[2] - b[0]) * k, (b[3] - b[1]) * k); c.setLineDash([]);
     const R = st.last, res = st.lastRes;
     if (R && R.subject.found && R.subject.corners) {
-      const cls = grade(Math.max(Math.abs(R.subject.scale - 1) / TH.scale[0], Math.hypot(...R.subject.moveOnScreen) / TH.pos[0]), [1, 2.5]);
+      const cls = grade(Math.max(Math.abs((smoothed('scale') ?? R.subject.scale) - 1) / TH.scale[0], Math.hypot(smoothed('mx') ?? 0, smoothed('my') ?? 0) / TH.pos[0]), [1, 2.5]);
       c.strokeStyle = cls === 'ok' ? '#5d5' : cls === 'warn' ? '#fc4' : '#f66'; c.lineWidth = 2.5;
       c.beginPath(); R.subject.corners.forEach((p, i) => { const q = S(p); i ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); }); c.closePath(); c.stroke();
       const from = S(R.subject.center), to = S(boxC(b));
@@ -458,16 +561,36 @@ function drawOverlay() {
   } else {
     c.strokeStyle = 'rgba(255,255,255,.5)'; cross(c, [W / 2, H / 2], 12);
   }
-  // 水準器（基準との差。基準が無ければ水平からの差）
-  const rp = rollPitch();
-  if (rp) {
-    const base = st.ref && st.ref.sensors && st.ref.sensors.roll != null ? st.ref.sensors : { roll: 0, pitch: 0 };
-    const dr = rp.roll - base.roll, dp = rp.pitch - base.pitch;
-    const cx = W / 2, cy = H / 2 + dp * (H / 60), L = W * .22, a = -dr * Math.PI / 180;
-    c.strokeStyle = Math.max(Math.abs(dr), Math.abs(dp)) < TH.tilt[0] ? 'rgba(90,220,90,.9)' : 'rgba(255,110,110,.9)'; c.lineWidth = 2;
-    c.beginPath(); c.moveTo(cx - L * Math.cos(a), cy - L * Math.sin(a)); c.lineTo(cx - 14 * Math.cos(a), cy - 14 * Math.sin(a));
-    c.moveTo(cx + 14 * Math.cos(a), cy + 14 * Math.sin(a)); c.lineTo(cx + L * Math.cos(a), cy + L * Math.sin(a)); c.stroke();
+  // 向きと平行移動のゲージ（ならした値）。点が中心の円に入れば合っている
+  const y = smoothed('yaw'), p = smoothed('pitch'), r = smoothed('roll');
+  if (p != null) {
+    const R0 = Math.min(44, W * .11), cx = R0 + 10, cy = H - R0 - 10;
+    // 点の位置＝基準に対して今ずれている方向（照準のように、点を中心へ持っていく）。向きは ±3° で円の縁
+    gauge(c, cx, cy, R0, y == null ? null : y / 3, -p / 3, TH.tilt[0] / 3, '向き', r);
+    // 平行移動は被写体までの距離の ±5% で円の縁（1 m 先なら ±5 cm）
+    const T = st.phase === 'guide' ? smoothedTranslation() : null;
+    if (T) gauge(c, W - R0 - 10, cy, R0, T.ratio[0] == null ? null : -T.ratio[0] / 0.05, -T.ratio[1] / 0.05, 0.01 / 0.05, '位置');
   }
+}
+// gx,gy：-1..1 で円の縁。null は不明
+function gauge(c, cx, cy, R0, gx, gy, okR, label, roll) {
+  c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.arc(cx, cy, R0, 0, 7); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1;
+  c.beginPath(); c.arc(cx, cy, R0, 0, 7); c.stroke();
+  c.beginPath(); c.arc(cx, cy, R0 * okR, 0, 7); c.stroke();
+  cross(c, [cx, cy], R0);
+  if (roll != null) { // 傾きは線で
+    const a = -roll * Math.PI / 180 * 5; // 5 倍に強調
+    c.strokeStyle = Math.abs(roll) < TH.tilt[0] ? 'rgba(90,220,90,.9)' : 'rgba(255,110,110,.9)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(cx - R0 * Math.cos(a), cy - R0 * Math.sin(a)); c.lineTo(cx + R0 * Math.cos(a), cy + R0 * Math.sin(a)); c.stroke();
+  }
+  const clamp = v => Math.max(-1, Math.min(1, v));
+  const x = gx == null ? 0 : clamp(gx), yv = gy == null ? 0 : clamp(gy);
+  const ok = Math.hypot(gx ?? 0, gy ?? 0) < okR;
+  c.fillStyle = gx == null ? '#999' : ok ? '#5d5' : Math.hypot(x, yv) < .5 ? '#fc4' : '#f66';
+  c.beginPath(); c.arc(cx + x * R0, cy + yv * R0, 6, 0, 7); c.fill();
+  if (gx == null) { c.strokeStyle = '#999'; c.beginPath(); c.moveTo(cx - R0, cy + yv * R0); c.lineTo(cx + R0, cy + yv * R0); c.stroke(); }
+  c.fillStyle = '#fff'; c.font = '11px sans-serif'; c.textAlign = 'center'; c.fillText(label, cx, cy - R0 - 3); c.textAlign = 'start';
 }
 function arrow(c, a, b, col, w) {
   const ang = Math.atan2(b[1] - a[1], b[0] - a[0]), h = 12;
@@ -588,7 +711,12 @@ async function updateTemplate() {
   const g = grayFrom(pick.mid, 0, 0, pick.mid.width, pick.mid.height);
   const r = await work('setRef', { gray: g.buffer, w: st.AW, h: st.AH, box }, [g.buffer]);
   st.tmpl = { shotId: pick.id, lens: pick.meta.lens, toRef, n: r.n };
-  if (pick.id === st.ref.id) st.ref.nFeat = r.n;
+  if (pick.id === st.ref.id) { st.ref.nFeat = r.n; await work('setRef', { slot: 'ref0', gray: null }); }
+  else {
+    const rb = st.ref.box, rc0 = boxC(rb), hh = [(rb[2] - rb[0]) / 2 * 1.2, (rb[3] - rb[1]) / 2 * 1.2];
+    const g0 = grayFrom(st.ref.mid, 0, 0, st.ref.mid.width, st.ref.mid.height);
+    await work('setRef', { slot: 'ref0', gray: g0.buffer, w: st.AW, h: st.AH, box: [rc0[0] - hh[0], rc0[1] - hh[1], rc0[0] + hh[0], rc0[1] + hh[1]] }, [g0.buffer]);
+  }
 }
 
 async function buildShot(cap, blob, fmt, mid, o) {
@@ -606,6 +734,7 @@ async function buildShot(cap, blob, fmt, mid, o) {
     device: { label: o.device.label, deviceId: o.device.deviceId, substitute: !!o.device.substitute },
     zoom: { hardware: o.hwZoom, softwareCrop: o.softZoom },
     file: `${name}.${extOf(fmt)}`, format: blob.type, bytes: blob.size, resolution: [W, H],
+    squareCrop: { x: Math.round((W - Math.min(W, H)) / 2), y: Math.round((H - Math.min(W, H)) / 2), size: Math.min(W, H), note: 'モデル入力用の中央の正方形（元画像の画素）' },
     time: cap.best.time, sensors: cap.best.sensors,
     burst: { ms: cap.frames.length ? cap.frames[cap.frames.length - 1].t : 0, frames: cap.frames.length, bestIndex: cap.best.i, bestGyro: cap.best.gyro, bestSharp: cap.best.sharp, score: 'sharp/(1+(gyro/10)^2)', list: cap.frames },
     sharpness: { subject256: r2(lapVar(cap.canvas, ...bs), 2), note: '被写体の枠を長辺256pxに縮小したラプラシアン分散' },
@@ -615,7 +744,7 @@ async function buildShot(cap, blob, fmt, mid, o) {
   if (R) {
     Object.assign(meta.subject, R.subject); delete meta.subject.center;
     if (meta.subject.corners) meta.subject.corners = meta.subject.corners.map(p => p.map(v => r2(v, 2)));
-    meta.distance = R.distance || null; meta.background = R.background; meta.tilt = R.tilt || null;
+    meta.distance = R.distance || null; meta.background = R.background; meta.tilt = R.tilt || null; meta.pose = R.pose || null; meta.translation = R.translation || null;
     meta.analysis = { features: R.nFeat, ms: R.ms };
   }
   const thumb = document.createElement('canvas'); thumb.width = 120; thumb.height = 160; thumb.getContext('2d').drawImage(mid, 0, 0, 120, 160);
@@ -736,7 +865,8 @@ function fmtShot(m) {
   else if (m.subject && m.subject.found) p.push(`大きさ×${m.subject.scale} 位置${(Math.hypot(...m.subject.moveOnScreen) * 100).toFixed(1)}%`);
   else if (!m.isRef) p.push('<span class="bad">被写体の対応なし</span>');
   if (m.distance) p.push(`推定${m.distance.estimate_m}m/目標${m.distance.target_m}m`);
-  if (m.tilt) p.push(`ロール${m.tilt.rollDiff}° ピッチ${m.tilt.pitchDiff}°`);
+  if (m.pose) p.push(`向き差 左右${m.pose.yawDiff ?? '不明'}° 上下${m.pose.pitchDiff}° 傾き${m.pose.rollDiff}°`);
+  if (m.translation && m.translation.fromSensors) { const t = m.translation.fromSensors, v = t.m || t.ratio; p.push(`平行移動 右${v[0] ?? '?'} 下${v[1]}${t.m ? 'm' : '(比)'}`); }
   if (m.background) p.push(m.background.available ? `遠景 ${m.background.turnDeg.join(',')}°` : '遠景 判定不可');
   p.push(`鮮明度 ${m.sharpness.subject256} 回転 ${m.burst.bestGyro}°/s`);
   if (m.extras && m.extras.length) p.push(m.extras.map(x => `${x.variant}${x.error ? ' 失敗' : ` ${x.vsMain && x.vsMain.scale != null ? '×' + x.vsMain.scale : '対応なし'} 鮮明度${x.sharpness && x.sharpness.subject256}`}`).join(' / '));
@@ -813,7 +943,7 @@ $('btnZipShare').onclick = () => st.set && downloadZip(setRecord(), st.set.shots
 $('btnNewSet').onclick = () => { if (st.set && !confirm('新しい組を始めますか？（今の組は端末に保存されたままです）')) return; newSet(); $('setPanel').hidden = true; };
 function newSet() {
   st.set = null; st.ref = null; st.last = null; st.lastRes = null; st.bg = null;
-  work('setBg', { gray: null });
+  work('setBg', { gray: null }); work('setRef', { slot: 'ref0', gray: null }); resetSmooth();
   st.phase = 'noref'; $('refDist').value = '';
   updateShutter(); renderLensBar();
 }
@@ -943,3 +1073,6 @@ document.addEventListener('visibilitychange', async () => {
 
 renderLensBar(); updateShutter(); renderPlan(); renderCalib();
 requestAnimationFrame(loop);
+
+$('optSquare').checked = localStorage.getItem('dollyguide.square') !== '0';
+$('optSquare').onchange = e => localStorage.setItem('dollyguide.square', e.target.checked ? '1' : '0');
