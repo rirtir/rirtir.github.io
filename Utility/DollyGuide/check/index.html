@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ドリーズーム撮影ガイド：段階1 確認ページ</title>
+<link rel="stylesheet" href="./../../../css/common-style.css">
+<style>
+  :root { color-scheme: dark; }
+  body { background:#111; color:#ddd; font-size:14px; padding:0 0 60px; }
+  header { padding:10px 12px 4px; }
+  h1 { font-size:1.15rem; margin:0 0 4px; }
+  h2 { font-size:1rem; margin:0 0 6px; color:#9cf; }
+  section { margin:8px; padding:10px; background:#1b1b1f; border-radius:10px; }
+  .note { color:#999; font-size:12px; line-height:1.5; }
+  button, select, input { font-size:15px; }
+  button { padding:9px 12px; margin:3px 2px; border-radius:8px; border:1px solid #446; background:#263046; color:#eef; }
+  button:disabled { opacity:.4; }
+  button.primary { background:#2c6; color:#021; border-color:#2c6; font-weight:bold; }
+  select, input[type=text], input[type=number] { background:#222; color:#eee; border:1px solid #444; border-radius:6px; padding:6px; }
+  .row { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin:4px 0; }
+  #stage { position:relative; width:100%; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:3/4; touch-action:manipulation; }
+  #video, #overlay { position:absolute; inset:0; width:100%; height:100%; }
+  #video { object-fit:contain; }
+  #hud { position:absolute; left:6px; top:6px; right:6px; font:12px/1.35 ui-monospace,Menlo,monospace; color:#fff; text-shadow:0 0 3px #000,0 0 3px #000; pointer-events:none; white-space:pre-wrap; }
+  #sharpBig { position:absolute; right:8px; bottom:8px; font:bold 26px ui-monospace,Menlo,monospace; color:#ff0; text-shadow:0 0 4px #000; pointer-events:none; }
+  table { border-collapse:collapse; width:100%; font-size:12px; }
+  td, th { border-bottom:1px solid #333; padding:4px; text-align:left; vertical-align:top; word-break:break-all; }
+  pre { font:11px/1.35 ui-monospace,Menlo,monospace; white-space:pre-wrap; word-break:break-all; background:#0c0c0e; padding:6px; border-radius:6px; max-height:320px; overflow:auto; margin:4px 0; }
+  .thumbs { display:flex; flex-wrap:wrap; gap:6px; }
+  .thumbs figure { margin:0; width:calc(50% - 3px); }
+  .thumbs img { width:100%; border-radius:6px; display:block; }
+  .thumbs figcaption { font-size:11px; color:#aaa; word-break:break-all; }
+  #shotImg { max-width:100%; border-radius:6px; display:block; margin-top:6px; }
+  .kv { font:12px/1.5 ui-monospace,Menlo,monospace; white-space:pre-wrap; }
+  .warn { color:#fa6; }
+  .ok { color:#6d6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ドリーズーム撮影ガイド：段階1 確認ページ</h1>
+  <div class="note">iPhone の Safari で、カメラ・レンズ・センサーが Web からどこまで使えるかを調べるページです。下の「レポート」をコピーして送ってください。画像はどこにも送信しません。</div>
+</header>
+
+<section>
+  <h2>1. 開始</h2>
+  <button id="btnStart" class="primary">カメラとモーションセンサーを許可して開始</button>
+  <div id="startMsg" class="note"></div>
+</section>
+
+<section>
+  <h2>2. カメラ一覧</h2>
+  <div class="row">
+    <button id="btnSurvey" disabled>全カメラを順に開いて調べる</button>
+  </div>
+  <div class="note">各カメラを開き、標準の設定と、最大解像度を要求したあとの設定を記録します（数秒×台数）。</div>
+  <div id="devTable"></div>
+  <div id="surveyThumbs" class="thumbs"></div>
+</section>
+
+<section>
+  <h2>3. プレビューとシャープネス</h2>
+  <div class="row">
+    <select id="selDev"></select>
+  </div>
+  <div class="row">
+    解像度 <select id="selRes">
+      <option value="max">最大（getCapabilities の max）</option>
+      <option value="4032x3024">4032×3024</option>
+      <option value="3840x2160">3840×2160</option>
+      <option value="1920x1440">1920×1440</option>
+      <option value="1920x1080">1920×1080</option>
+      <option value="1280x720">1280×720</option>
+      <option value="default">指定なし</option>
+    </select>
+    fps <select id="selFps"><option value="">指定なし</option><option>30</option><option>60</option></select>
+    <button id="btnOpen" disabled>開く</button>
+  </div>
+  <div id="stage">
+    <video id="video" playsinline muted autoplay></video>
+    <canvas id="overlay"></canvas>
+    <div id="hud"></div>
+    <div id="sharpBig"></div>
+  </div>
+  <div class="note">プレビューをタップすると、シャープネスを測る領域（黄色の枠）がそこへ移ります。値はラプラシアンの分散で、枠をネイティブ解像度で切り出して測ります（枠が384pxを超えるときは384pxに縮小）。比べるときは枠の大きさと解像度を揃えてください。</div>
+  <div class="row">
+    枠の大きさ <input id="roiSize" type="range" min="4" max="50" value="15" style="flex:1"> <span id="roiSizeVal"></span>
+  </div>
+  <div class="row" id="zoomRow" style="display:none">
+    zoom <input id="zoom" type="range" step="0.01" style="flex:1"> <span id="zoomVal"></span>
+  </div>
+  <div class="row">
+    <button id="btnTorch" disabled>ライト</button>
+    <button id="btnCaps" disabled>今のカメラの設定を表示</button>
+  </div>
+  <div class="row">
+    <input id="consJson" type="text" style="flex:1" placeholder='applyConstraints の JSON 例 {"advanced":[{"focusMode":"manual"}]}'>
+    <button id="btnApply" disabled>適用</button>
+  </div>
+  <pre id="capsOut" style="display:none"></pre>
+</section>
+
+<section>
+  <h2>4. 撮影</h2>
+  <div class="row">
+    形式 <select id="selFmt"><option value="jpeg">JPEG 品質0.95</option><option value="png">PNG</option></select>
+    バースト <select id="selBurst"><option value="0">なし（1枚）</option><option value="500">0.5秒</option><option value="800" selected>0.8秒</option><option value="1000">1秒</option></select>
+  </div>
+  <div class="row">
+    <button id="btnShot" class="primary" disabled>撮影</button>
+    <button id="btnIC" disabled>ImageCapture.takePhoto</button>
+  </div>
+  <div id="shotInfo" class="kv"></div>
+  <div class="row">
+    <button id="btnShare" disabled>共有（写真に保存など）</button>
+    <button id="btnDl" disabled>ファイルとしてダウンロード</button>
+  </div>
+  <img id="shotImg" alt="">
+  <pre id="burstOut" style="display:none"></pre>
+</section>
+
+<section>
+  <h2>5. 近距離のピント記録</h2>
+  <div class="note">被写体までの距離を入れて「記録」を押すと、直近1秒のシャープネスの中央値をレンズ名と一緒に記録します。距離を変えながら各レンズで記録すると、どこからピントが合わなくなるかが分かります。</div>
+  <div class="row">
+    距離 <input id="distCm" type="number" inputmode="decimal" style="width:6em"> cm
+    <button id="btnLog" disabled>記録</button>
+    <button id="btnLogClear">消去</button>
+  </div>
+  <div id="logTable"></div>
+</section>
+
+<section>
+  <h2>6. モーションセンサー</h2>
+  <div id="sensorOut" class="kv">（開始ボタンで許可を求めます）</div>
+  <div class="note">ロール／ピッチは accelerationIncludingGravity から計算（iPhone を縦に持ち、背面カメラを前に向けた状態で両方0°）。符号は段階2で確認して決めます。</div>
+</section>
+
+<section>
+  <h2>7. レポート</h2>
+  <div class="row">
+    <button id="btnCopy">JSON をコピー</button>
+    <button id="btnReportDl">JSON をダウンロード</button>
+    <button id="btnRefresh">更新</button>
+  </div>
+  <div id="copyMsg" class="note"></div>
+  <pre id="reportOut"></pre>
+</section>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const video = $('video'), overlay = $('overlay');
+const r2 = (v, d = 2) => (v == null || isNaN(v)) ? null : Math.round(v * 10 ** d) / 10 ** d;
+
+const report = {
+  page: 'DollyGuide/check v1',
+  time: new Date().toISOString(),
+  userAgent: navigator.userAgent,
+  platform: navigator.platform,
+  screen: { w: screen.width, h: screen.height, dpr: devicePixelRatio },
+  apis: {
+    getUserMedia: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+    ImageCapture: 'ImageCapture' in window,
+    requestVideoFrameCallback: 'requestVideoFrameCallback' in HTMLVideoElement.prototype,
+    DeviceMotionEvent_requestPermission: typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function',
+    DeviceOrientationEvent_requestPermission: typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function',
+    OffscreenCanvas: 'OffscreenCanvas' in window,
+    WebAssembly: 'WebAssembly' in window,
+    WebAssemblySIMD: null,
+    canShareFiles: null,
+  },
+  permissions: {},
+  supportedConstraints: null,
+  devices: [],
+  survey: [],
+  current: null,
+  sensors: {},
+  captures: [],
+  bursts: [],
+  focusLog: [],
+  errors: [],
+};
+try { // WASM SIMD の有無（OpenCV.js の選択に使う）
+  report.apis.WebAssemblySIMD = WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]));
+} catch (e) {}
+try { report.apis.canShareFiles = !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.txt', { type: 'text/plain' })] })); } catch (e) { report.apis.canShareFiles = false; }
+
+function logErr(where, e) {
+  const msg = `${where}: ${e && e.name ? e.name + ': ' : ''}${e && e.message ? e.message : e}`;
+  report.errors.push({ t: new Date().toISOString(), msg });
+  console.warn(msg);
+  return msg;
+}
+
+// ---------- センサー ----------
+const sens = { motion: null, orient: null, nMotion: 0, nOrient: 0, t0: performance.now(), rateMotion: 0, rateOrient: 0, intervalMs: null };
+function onMotion(e) {
+  sens.nMotion++;
+  const g = e.accelerationIncludingGravity || {}, a = e.acceleration || {}, r = e.rotationRate || {};
+  sens.motion = { gx: g.x, gy: g.y, gz: g.z, ax: a.x, ay: a.y, az: a.z, ra: r.alpha, rb: r.beta, rg: r.gamma };
+  sens.intervalMs = e.interval;
+}
+function onOrient(e) {
+  sens.nOrient++;
+  sens.orient = { alpha: e.alpha, beta: e.beta, gamma: e.gamma, absolute: e.absolute, compass: e.webkitCompassHeading, compassAcc: e.webkitCompassAccuracy };
+}
+function gyroMag() {
+  const m = sens.motion; if (!m || m.ra == null) return null;
+  return Math.hypot(m.ra, m.rb, m.rg);
+}
+function rollPitch() {
+  const m = sens.motion; if (!m || m.gx == null) return null;
+  // 縦持ち・背面カメラ正面向きで gy≈-9.8
+  const roll = Math.atan2(m.gx, -m.gy) * 180 / Math.PI;
+  const pitch = Math.atan2(m.gz, Math.hypot(m.gx, m.gy)) * 180 / Math.PI;
+  return { roll, pitch };
+}
+function sensorSnapshot() {
+  const rp = rollPitch();
+  return { motion: sens.motion, orient: sens.orient, gyroMag: r2(gyroMag()), roll: rp && r2(rp.roll), pitch: rp && r2(rp.pitch), screenOrientation: screen.orientation ? screen.orientation.type : window.orientation };
+}
+setInterval(() => {
+  const dt = (performance.now() - sens.t0) / 1000;
+  sens.rateMotion = sens.nMotion / dt; sens.rateOrient = sens.nOrient / dt;
+  sens.nMotion = sens.nOrient = 0; sens.t0 = performance.now();
+  const m = sens.motion, o = sens.orient, rp = rollPitch(), f = v => v == null ? '  —  ' : (v >= 0 ? ' ' : '') + v.toFixed(2);
+  let s = '';
+  s += `devicemotion  ${sens.rateMotion.toFixed(1)} Hz  (interval ${sens.intervalMs ?? '—'} ms)\n`;
+  if (m) {
+    s += `重力込み加速度  x${f(m.gx)} y${f(m.gy)} z${f(m.gz)} m/s²\n`;
+    s += `加速度          x${f(m.ax)} y${f(m.ay)} z${f(m.az)} m/s²\n`;
+    s += `回転速度        α${f(m.ra)} β${f(m.rb)} γ${f(m.rg)} °/s\n`;
+    s += `|回転速度| ${f(gyroMag())} °/s\n`;
+  }
+  if (rp) s += `ロール ${f(rp.roll)}°  ピッチ ${f(rp.pitch)}°\n`;
+  s += `deviceorientation  ${sens.rateOrient.toFixed(1)} Hz\n`;
+  if (o) s += `α${f(o.alpha)} β${f(o.beta)} γ${f(o.gamma)}  absolute=${o.absolute}  compass=${o.compass == null ? '—' : o.compass.toFixed(1)} (±${o.compassAcc ?? '—'})\n`;
+  s += `画面の向き ${screen.orientation ? screen.orientation.type : window.orientation}`;
+  if (sens.motion || sens.orient) $('sensorOut').textContent = s;
+  report.sensors.rateMotionHz = r2(sens.rateMotion, 1);
+  report.sensors.rateOrientHz = r2(sens.rateOrient, 1);
+  report.sensors.intervalMs = sens.intervalMs;
+  report.sensors.last = sensorSnapshot();
+}, 500);
+
+// ---------- 開始 ----------
+$('btnStart').onclick = async () => {
+  const msgs = [];
+  // requestPermission はユーザー操作の直後（await の前）に呼ぶ
+  const pm = report.apis.DeviceMotionEvent_requestPermission ? DeviceMotionEvent.requestPermission().catch(e => 'error: ' + e) : Promise.resolve('not-needed');
+  const po = report.apis.DeviceOrientationEvent_requestPermission ? DeviceOrientationEvent.requestPermission().catch(e => 'error: ' + e) : Promise.resolve('not-needed');
+  const [rm, ro] = await Promise.all([pm, po]);
+  report.permissions.motion = rm; report.permissions.orientation = ro;
+  msgs.push(`motion: ${rm} / orientation: ${ro}`);
+  window.addEventListener('devicemotion', onMotion);
+  window.addEventListener('deviceorientation', onOrient);
+  try {
+    const t0 = performance.now();
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    report.permissions.cameraFirstOpenMs = Math.round(performance.now() - t0);
+    s.getTracks().forEach(t => t.stop());
+    msgs.push('カメラ: 許可');
+  } catch (e) { msgs.push('カメラ: ' + logErr('getUserMedia', e)); }
+  try { report.supportedConstraints = navigator.mediaDevices.getSupportedConstraints(); } catch (e) { logErr('getSupportedConstraints', e); }
+  await listDevices();
+  $('startMsg').textContent = msgs.join('\n');
+  ['btnSurvey', 'btnOpen'].forEach(id => $(id).disabled = false);
+  refreshReport();
+};
+
+let devices = [];
+async function listDevices() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  devices = all.filter(d => d.kind === 'videoinput');
+  report.devices = devices.map(d => ({ label: d.label, deviceId: d.deviceId, groupId: d.groupId }));
+  let h = '<table><tr><th>#</th><th>label</th><th>deviceId</th></tr>';
+  devices.forEach((d, i) => { h += `<tr><td>${i}</td><td>${esc(d.label)}</td><td>${esc(d.deviceId.slice(0, 16))}…</td></tr>`; });
+  $('devTable').innerHTML = h + '</table>';
+  const sel = $('selDev'); sel.innerHTML = '';
+  devices.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = `${i}: ${d.label || '(no label)'}`; sel.appendChild(o); });
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+// ---------- カメラ ----------
+let stream = null, track = null, curLabel = '';
+function stopStream() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; track = null; video.srcObject = null; }
+function waitMeta() {
+  return new Promise(res => {
+    if (video.readyState >= 1 && video.videoWidth) return res();
+    const h = () => { video.removeEventListener('loadedmetadata', h); res(); };
+    video.addEventListener('loadedmetadata', h);
+    setTimeout(res, 4000);
+  });
+}
+function safe(fn) { try { return fn(); } catch (e) { return 'error: ' + e.message; } }
+function trackInfo(t) {
+  return {
+    capabilities: t.getCapabilities ? safe(() => t.getCapabilities()) : 'unsupported',
+    settings: safe(() => t.getSettings()),
+    constraints: safe(() => t.getConstraints()),
+    videoWH: [video.videoWidth, video.videoHeight],
+  };
+}
+function resConstraints(caps) {
+  const v = $('selRes').value, c = {};
+  if (v === 'max' && caps && caps.width && caps.height) { c.width = { ideal: caps.width.max }; c.height = { ideal: caps.height.max }; }
+  else if (v !== 'default' && v !== 'max') { const [w, h] = v.split('x').map(Number); c.width = { ideal: w }; c.height = { ideal: h }; }
+  const f = $('selFps').value; if (f) c.frameRate = { ideal: Number(f) };
+  return c;
+}
+async function openDevice(deviceId, applyRes = true) {
+  stopStream();
+  const t0 = performance.now();
+  stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } }, audio: false });
+  track = stream.getVideoTracks()[0];
+  curLabel = track.label;
+  video.srcObject = stream;
+  await video.play().catch(() => {});
+  await waitMeta();
+  const openMs = Math.round(performance.now() - t0);
+  const before = trackInfo(track);
+  let after = null, applyErr = null;
+  if (applyRes) {
+    const c = resConstraints(before.capabilities);
+    if (Object.keys(c).length) {
+      try { await track.applyConstraints(c); } catch (e) { applyErr = logErr('applyConstraints(res)', e); }
+      await new Promise(r => setTimeout(r, 600));
+      await waitMeta();
+      after = trackInfo(track); after.requested = c;
+    }
+  }
+  return { label: curLabel, deviceId, openMs, before, after, applyErr };
+}
+
+$('btnOpen').onclick = async () => {
+  $('btnOpen').disabled = true;
+  try {
+    const info = await openDevice($('selDev').value);
+    report.current = info;
+    setupControls();
+    $('capsOut').style.display = 'block';
+    $('capsOut').textContent = JSON.stringify(info, null, 1);
+    ['btnShot', 'btnCaps', 'btnApply', 'btnLog'].forEach(id => $(id).disabled = false);
+    $('btnIC').disabled = !('ImageCapture' in window);
+    startLiveLoop();
+  } catch (e) { alert(logErr('open', e)); }
+  $('btnOpen').disabled = false;
+  refreshReport();
+};
+
+$('btnSurvey').onclick = async () => {
+  $('btnSurvey').disabled = true;
+  report.survey = [];
+  $('surveyThumbs').innerHTML = '';
+  const keepRes = $('selRes').value; $('selRes').value = 'max';
+  for (const d of devices) {
+    $('btnSurvey').textContent = `調査中: ${d.label}`;
+    try {
+      const info = await openDevice(d.deviceId, true);
+      // 少し待って露出を落ち着かせ、サムネイルとシャープネス（中央15%）
+      await new Promise(r => setTimeout(r, 700));
+      info.centerSharpness = r2(measureSharpness({ cx: .5, cy: .5, frac: .15 }).value, 1);
+      if ('ImageCapture' in window) {
+        try { const ic = new ImageCapture(track); info.photoCapabilities = await ic.getPhotoCapabilities(); info.photoSettings = await ic.getPhotoSettings?.(); } catch (e) { info.photoCapabilitiesError = String(e); }
+      }
+      report.survey.push(info);
+      const fig = document.createElement('figure');
+      fig.innerHTML = `<img src="${thumbURL()}"><figcaption>${esc(d.label)}<br>${video.videoWidth}×${video.videoHeight}</figcaption>`;
+      $('surveyThumbs').appendChild(fig);
+    } catch (e) { report.survey.push({ label: d.label, deviceId: d.deviceId, error: logErr('survey ' + d.label, e) }); }
+  }
+  stopStream();
+  $('selRes').value = keepRes;
+  $('btnSurvey').textContent = '全カメラを順に開いて調べる';
+  $('btnSurvey').disabled = false;
+  refreshReport();
+};
+function thumbURL() {
+  const w = 320, h = Math.round(w * video.videoHeight / video.videoWidth) || 240;
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(video, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', .7);
+}
+
+function setupControls() {
+  const caps = track.getCapabilities ? track.getCapabilities() : {};
+  const st = track.getSettings();
+  if (caps.zoom) {
+    $('zoomRow').style.display = 'flex';
+    const z = $('zoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.01; z.value = st.zoom ?? caps.zoom.min;
+    $('zoomVal').textContent = `${(+z.value).toFixed(2)} (${caps.zoom.min}–${caps.zoom.max})`;
+  } else $('zoomRow').style.display = 'none';
+  $('btnTorch').disabled = !caps.torch;
+}
+$('zoom').oninput = async e => {
+  const v = +e.target.value;
+  try { await track.applyConstraints({ advanced: [{ zoom: v }] }); } catch (err) { logErr('zoom', err); }
+  $('zoomVal').textContent = `${v.toFixed(2)} → 実際 ${track.getSettings().zoom}`;
+};
+let torchOn = false;
+$('btnTorch').onclick = async () => {
+  torchOn = !torchOn;
+  try { await track.applyConstraints({ advanced: [{ torch: torchOn }] }); } catch (e) { alert(logErr('torch', e)); }
+};
+$('btnCaps').onclick = () => {
+  if (!track) return;
+  const info = { label: track.label, ...trackInfo(track) };
+  $('capsOut').style.display = 'block';
+  $('capsOut').textContent = JSON.stringify(info, null, 1);
+};
+$('btnApply').onclick = async () => {
+  if (!track) return;
+  let c;
+  try { c = JSON.parse($('consJson').value); } catch (e) { alert('JSON が読めません: ' + e.message); return; }
+  const rec = { constraints: c };
+  try { await track.applyConstraints(c); rec.ok = true; } catch (e) { rec.ok = false; rec.error = logErr('applyConstraints(user)', e); }
+  rec.settingsAfter = track.getSettings();
+  (report.applyTests = report.applyTests || []).push(rec);
+  $('capsOut').style.display = 'block';
+  $('capsOut').textContent = JSON.stringify(rec, null, 1);
+  refreshReport();
+};
+
+// ---------- シャープネス ----------
+const roi = { cx: .5, cy: .5, frac: .15 };
+const ana = document.createElement('canvas');
+const anaCtx = ana.getContext('2d', { willReadFrequently: true });
+const ANA_MAX = 384;
+function roiRect(r = roi) {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const side = Math.max(8, Math.round(r.frac * Math.min(vw, vh)));
+  let sx = Math.round(r.cx * vw - side / 2), sy = Math.round(r.cy * vh - side / 2);
+  sx = Math.max(0, Math.min(vw - side, sx)); sy = Math.max(0, Math.min(vh - side, sy));
+  return { sx, sy, side };
+}
+function measureSharpness(r = roi) {
+  if (!video.videoWidth) return { value: NaN };
+  const { sx, sy, side } = roiRect(r);
+  const d = Math.min(side, ANA_MAX);
+  if (ana.width !== d) { ana.width = d; ana.height = d; }
+  anaCtx.drawImage(video, sx, sy, side, side, 0, 0, d, d);
+  const px = anaCtx.getImageData(0, 0, d, d).data;
+  const g = new Float32Array(d * d);
+  for (let i = 0, j = 0; i < g.length; i++, j += 4) g[i] = 0.299 * px[j] + 0.587 * px[j + 1] + 0.114 * px[j + 2];
+  let sum = 0, sum2 = 0, n = 0;
+  for (let y = 1; y < d - 1; y++) {
+    const o = y * d;
+    for (let x = 1; x < d - 1; x++) {
+      const i = o + x;
+      const l = g[i - 1] + g[i + 1] + g[i - d] + g[i + d] - 4 * g[i];
+      sum += l; sum2 += l * l; n++;
+    }
+  }
+  const mean = sum / n;
+  return { value: sum2 / n - mean * mean, side, used: d };
+}
+
+let liveOn = false, burstActive = false;
+const fpsTimes = [], sharpHist = [];
+let lastSharpT = 0, lastSharp = null;
+function startLiveLoop() {
+  if (liveOn) return; liveOn = true;
+  const useRVFC = 'requestVideoFrameCallback' in video;
+  const tick = (now, meta) => {
+    if (!stream) { liveOn = false; return; }
+    const t = performance.now();
+    fpsTimes.push(t); while (fpsTimes.length && t - fpsTimes[0] > 1000) fpsTimes.shift();
+    if (!burstActive && t - lastSharpT > 120) {
+      lastSharpT = t;
+      lastSharp = measureSharpness();
+      sharpHist.push({ t, v: lastSharp.value }); while (sharpHist.length && t - sharpHist[0].t > 1000) sharpHist.shift();
+      drawOverlay(); drawHud(meta);
+    }
+    useRVFC ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
+  };
+  useRVFC ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick);
+}
+function contentRect() {
+  const W = overlay.clientWidth, H = overlay.clientHeight, vw = video.videoWidth, vh = video.videoHeight;
+  const s = Math.min(W / vw, H / vh);
+  return { x: (W - vw * s) / 2, y: (H - vh * s) / 2, s, W, H };
+}
+function drawOverlay() {
+  const dpr = devicePixelRatio || 1;
+  const cr = contentRect();
+  if (overlay.width !== Math.round(cr.W * dpr)) { overlay.width = Math.round(cr.W * dpr); overlay.height = Math.round(cr.H * dpr); }
+  const c = overlay.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, cr.W, cr.H);
+  if (!video.videoWidth) return;
+  const { sx, sy, side } = roiRect();
+  c.strokeStyle = '#ff0'; c.lineWidth = 2;
+  c.strokeRect(cr.x + sx * cr.s, cr.y + sy * cr.s, side * cr.s, side * cr.s);
+  // 水平の目安
+  const rp = rollPitch();
+  if (rp) {
+    const cx = cr.W / 2, cy = cr.H / 2, L = cr.W * .3, a = -rp.roll * Math.PI / 180;
+    c.strokeStyle = Math.abs(rp.roll) < 1 ? '#6d6' : '#f66'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(cx - L * Math.cos(a), cy - L * Math.sin(a)); c.lineTo(cx + L * Math.cos(a), cy + L * Math.sin(a)); c.stroke();
+  }
+}
+function drawHud(meta) {
+  const st = track ? track.getSettings() : {};
+  const gm = gyroMag(), rp = rollPitch();
+  let s = `${curLabel}\n${video.videoWidth}×${video.videoHeight}  実測 ${fpsTimes.length} fps (設定 ${r2(st.frameRate, 1) ?? '—'})`;
+  if (st.zoom != null) s += `  zoom ${st.zoom}`;
+  s += `\n枠 ${lastSharp.side}px→${lastSharp.used}px`;
+  if (gm != null) s += `  回転 ${gm.toFixed(1)}°/s`;
+  if (rp) s += `\nロール ${rp.roll.toFixed(1)}°  ピッチ ${rp.pitch.toFixed(1)}°`;
+  $('hud').textContent = s;
+  $('sharpBig').textContent = isNaN(lastSharp.value) ? '' : lastSharp.value.toFixed(0);
+}
+overlay.addEventListener('click', e => {
+  if (!video.videoWidth) return;
+  const b = overlay.getBoundingClientRect(), cr = contentRect();
+  roi.cx = Math.min(1, Math.max(0, (e.clientX - b.left - cr.x) / (video.videoWidth * cr.s)));
+  roi.cy = Math.min(1, Math.max(0, (e.clientY - b.top - cr.y) / (video.videoHeight * cr.s)));
+});
+$('roiSize').oninput = e => { roi.frac = e.target.value / 100; $('roiSizeVal').textContent = e.target.value + '%（短辺比）'; };
+$('roiSize').oninput({ target: $('roiSize') });
+
+// ---------- 撮影 ----------
+const full = document.createElement('canvas');
+let lastBlob = null, lastName = '';
+function drawFull() {
+  full.width = video.videoWidth; full.height = video.videoHeight;
+  full.getContext('2d').drawImage(video, 0, 0);
+}
+function toBlob(cv) {
+  const png = $('selFmt').value === 'png';
+  return new Promise(res => cv.toBlob(res, png ? 'image/png' : 'image/jpeg', png ? undefined : 0.95));
+}
+function nameFor(ext) {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const lens = (curLabel || 'cam').replace(/[^\w぀-ヿ一-鿿]+/g, '_');
+  return `dolly_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${lens}.${ext}`;
+}
+function burstCapture(ms) {
+  return new Promise(resolve => {
+    const frames = []; let best = null;
+    const t0 = performance.now();
+    burstActive = true;
+    const useRVFC = 'requestVideoFrameCallback' in video;
+    const step = (now, meta) => {
+      const t = performance.now();
+      const sh = measureSharpness().value, gm = gyroMag();
+      const score = sh / (1 + ((gm ?? 0) / 10) ** 2);
+      const f = { i: frames.length, t: Math.round(t - t0), sharp: r2(sh, 1), gyro: r2(gm, 1), score: r2(score, 1), presented: meta ? meta.presentedFrames : null };
+      if (!best || score > best.score) {
+        const td = performance.now(); drawFull(); f.drawMs = Math.round(performance.now() - td);
+        best = { ...f, score, sensors: sensorSnapshot() };
+      }
+      frames.push(f);
+      if (t - t0 < ms) useRVFC ? video.requestVideoFrameCallback(step) : requestAnimationFrame(step);
+      else { burstActive = false; resolve({ frames, best }); }
+    };
+    useRVFC ? video.requestVideoFrameCallback(step) : requestAnimationFrame(step);
+  });
+}
+$('btnShot').onclick = async () => {
+  if (!video.videoWidth) return;
+  $('btnShot').disabled = true;
+  const ms = +$('selBurst').value;
+  const rec = { label: curLabel, time: new Date().toISOString(), w: video.videoWidth, h: video.videoHeight, roi: { ...roi }, settings: track.getSettings() };
+  const tEnc0 = () => performance.now();
+  if (ms > 0) {
+    const { frames, best } = await burstCapture(ms);
+    rec.burstMs = ms; rec.nFrames = frames.length; rec.best = best;
+    report.bursts.push({ label: curLabel, ms, frames });
+    $('burstOut').style.display = 'block';
+    $('burstOut').textContent = `バースト ${ms}ms: ${frames.length} フレーム（score = sharp / (1+(gyro/10)^2)）\n` +
+      frames.map(f => `${String(f.i).padStart(2)} t=${String(f.t).padStart(4)}ms sharp=${f.sharp} gyro=${f.gyro} score=${f.score}${f.drawMs != null ? ' draw=' + f.drawMs + 'ms' : ''}${f.i === best.i ? '  ★' : ''}`).join('\n');
+  } else {
+    rec.sharp = r2(measureSharpness().value, 1); rec.sensors = sensorSnapshot();
+    drawFull();
+  }
+  const te = tEnc0();
+  lastBlob = await toBlob(full);
+  rec.encodeMs = Math.round(performance.now() - te);
+  rec.bytes = lastBlob.size; rec.type = lastBlob.type;
+  lastName = nameFor($('selFmt').value === 'png' ? 'png' : 'jpg');
+  rec.file = lastName;
+  report.captures.push(rec);
+  showShot(rec);
+  $('btnShot').disabled = false;
+  refreshReport();
+};
+$('btnIC').onclick = async () => {
+  try {
+    const ic = new ImageCapture(track);
+    const t0 = performance.now();
+    const blob = await ic.takePhoto();
+    const bmp = await createImageBitmap(blob);
+    const rec = { label: curLabel, via: 'ImageCapture.takePhoto', time: new Date().toISOString(), w: bmp.width, h: bmp.height, bytes: blob.size, type: blob.type, ms: Math.round(performance.now() - t0) };
+    lastBlob = blob; lastName = nameFor(blob.type.includes('png') ? 'png' : 'jpg'); rec.file = lastName;
+    report.captures.push(rec); showShot(rec);
+  } catch (e) { alert(logErr('ImageCapture', e)); }
+  refreshReport();
+};
+let shotURL = null;
+function showShot(rec) {
+  if (shotURL) URL.revokeObjectURL(shotURL);
+  shotURL = URL.createObjectURL(lastBlob);
+  $('shotImg').src = shotURL;
+  $('shotInfo').textContent = `${rec.file}\n${rec.w}×${rec.h}  ${(rec.bytes / 1e6).toFixed(2)} MB  ${rec.type}` +
+    (rec.encodeMs != null ? `  エンコード ${rec.encodeMs}ms` : '') +
+    (rec.sharp != null ? `\nシャープネス ${rec.sharp}` : '') +
+    (rec.best ? `\nバースト ${rec.nFrames}枚中 #${rec.best.i}  sharp ${rec.best.sharp}  gyro ${rec.best.gyro}°/s` : '');
+  $('btnShare').disabled = false; $('btnDl').disabled = false;
+}
+$('btnShare').onclick = async () => {
+  if (!lastBlob) return;
+  const file = new File([lastBlob], lastName, { type: lastBlob.type });
+  try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') alert(logErr('share', e)); }
+};
+$('btnDl').onclick = () => { if (lastBlob) download(lastBlob, lastName); };
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+// ---------- ピント記録 ----------
+function renderLog() {
+  let h = '<table><tr><th>レンズ</th><th>距離cm</th><th>シャープネス(中央値)</th><th>枠px</th><th>解像度</th></tr>';
+  report.focusLog.forEach(r => { h += `<tr><td>${esc(r.label)}</td><td>${r.cm}</td><td>${r.sharpMedian}</td><td>${r.roiPx}</td><td>${r.w}×${r.h}</td></tr>`; });
+  $('logTable').innerHTML = h + '</table>';
+}
+$('btnLog').onclick = () => {
+  const cm = parseFloat($('distCm').value);
+  const vals = sharpHist.map(s => s.v).filter(v => !isNaN(v)).sort((a, b) => a - b);
+  if (!vals.length) return;
+  report.focusLog.push({ label: curLabel, cm: isNaN(cm) ? null : cm, sharpMedian: r2(vals[vals.length >> 1], 1), n: vals.length, roiPx: lastSharp && lastSharp.side, w: video.videoWidth, h: video.videoHeight, zoom: track.getSettings().zoom ?? null });
+  renderLog(); refreshReport();
+};
+$('btnLogClear').onclick = () => { report.focusLog = []; renderLog(); refreshReport(); };
+
+// ---------- レポート ----------
+function reportText() { report.time = new Date().toISOString(); return JSON.stringify(report, null, 1); }
+function refreshReport() { $('reportOut').textContent = reportText(); }
+$('btnRefresh').onclick = refreshReport;
+$('btnCopy').onclick = async () => {
+  const txt = reportText();
+  try { await navigator.clipboard.writeText(txt); $('copyMsg').textContent = `コピーしました（${txt.length} 文字）`; }
+  catch (e) { $('copyMsg').textContent = 'コピーできませんでした: ' + e.message + '。ダウンロードを使ってください。'; }
+};
+$('btnReportDl').onclick = () => download(new Blob([reportText()], { type: 'application/json' }), 'dolly_check_report.json');
+window.addEventListener('error', e => logErr('window', e.error || e.message));
+refreshReport();
+</script>
+</body>
+</html>
