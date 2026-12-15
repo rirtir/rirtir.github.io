@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000">
 <title>ドリーズーム撮影ガイド</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=4">
+<link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
 <div id="app">
@@ -93,6 +93,7 @@
     <div id="curSetInfo" class="note"></div>
     <div id="shotList"></div>
     <div class="row">
+      <button id="btnView" class="primary">画像確認</button>
       <button id="btnZip" class="primary">ZIP をダウンロード</button>
       <button id="btnZipShare">ZIP を共有</button>
       <button id="btnNewSet">新しい組を始める</button>
@@ -103,6 +104,24 @@
     <h3>保存されている組（この端末）</h3>
     <div id="pastSets"></div>
   </section>
+</div>
+
+<!-- 画像確認 -->
+<div id="viewer" hidden>
+  <canvas id="vCanvas"></canvas>
+  <div id="vHead"><span id="vTitle"></span><button id="vClose">閉じる</button></div>
+  <div id="vFoot">
+    <div id="vInfo"></div>
+    <input type="range" id="vSlider" min="0" max="0" step="0.01" value="0">
+    <div id="vTicks"></div>
+    <div class="row center">
+      <label><input type="checkbox" id="vSquare"> 正方形だけ</label>
+      <label><input type="checkbox" id="vGrid" checked> 格子</label>
+      <label><input type="checkbox" id="vBox" checked> 基準の枠</label>
+      <button id="vRef">押す間 基準</button>
+      <button id="vZip" class="primary">ZIP で保存</button>
+    </div>
+  </div>
 </div>
 
 <div id="startPanel" class="panel">
@@ -123,6 +142,6 @@
 
 <div id="toast"></div>
 <script src="./zip.js?v=1"></script>
-<script src="./app.js?v=4"></script>
+<script src="./app.js?v=5"></script>
 </body>
 </html>

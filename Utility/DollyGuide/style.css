@@ -74,3 +74,22 @@ td, th { border-bottom:1px solid #333; padding:4px; text-align:left; }
 .gauge { width:84px; height:84px; }
 .onionRow { margin:2px 0 0; }
 .shutter { width:70px; height:70px; }
+
+/* 画像確認 */
+#viewer { position:fixed; inset:0; z-index:15; background:#000; display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+#vCanvas { touch-action:none; }
+#viewer[hidden] { display:none; }
+#vCanvas { flex:1 1 0; min-height:0; width:100%; display:block; }
+#vHead { position:absolute; top:env(safe-area-inset-top); left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:6px 8px; background:linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,0)); font-weight:bold; font-size:16px; text-shadow:0 0 3px #000; }
+#vFoot { flex:none; padding:6px 10px 8px; background:#111; }
+#vInfo { font-size:12px; line-height:1.45; color:#ccc; min-height:34px; font-variant-numeric:tabular-nums; }
+#vSlider { width:100%; margin:6px 0 0; height:32px; }
+#vTicks { display:flex; justify-content:space-between; font-size:12px; color:#9cf; padding:0 4px; margin-bottom:4px; }
+#vTicks span { flex:1; text-align:center; }
+#vTicks span:first-child { text-align:left; } #vTicks span:last-child { text-align:right; }
+#vFoot label { font-size:13px; display:flex; align-items:center; gap:3px; }
+.setRow { display:flex; gap:8px; align-items:center; padding:6px 0; border-bottom:1px solid #333; }
+.setRow img { width:54px; height:72px; object-fit:cover; border-radius:4px; flex:none; background:#222; }
+.setRow .info { flex:1; min-width:0; font-size:12px; line-height:1.45; }
+.setRow .btns { display:flex; flex-direction:column; gap:4px; }
+.setRow .btns button { padding:4px 8px; font-size:12px; }

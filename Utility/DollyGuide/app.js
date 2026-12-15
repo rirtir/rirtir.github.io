@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v4';
+const VERSION = 'DollyGuide v5';
 const $ = id => document.getElementById(id);
 const video = $('video'), overlay = $('overlay');
 const r2 = (v, d = 3) => (v == null || !isFinite(v)) ? null : Math.round(v * 10 ** d) / 10 ** d;
@@ -841,7 +841,7 @@ async function extraCrop(shot, gMain, box, ms) {
 // ---------- 組 ----------
 function setRecord() {
   const s = st.set;
-  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
+  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
 }
 async function addShot(shot) {
   st.set.shots.push(shot);
@@ -897,8 +897,19 @@ function renderSetPanel() {
     }
     list.appendChild(d);
   }
-  $('btnZip').disabled = $('btnZipShare').disabled = !s;
+  $('btnZip').disabled = $('btnZipShare').disabled = $('btnView').disabled = !s || !s.shots.length;
+  if (s) $('curSetInfo').innerHTML = `${$('curSetInfo').innerHTML}<br>${zipName(s.id)} ・ ${exportNote(s, s.shots.length)}`;
   renderPastSets();
+}
+const zipName = id => `dolly_${id}.zip`;
+function fmtStamp(iso) { const d = new Date(iso); return isNaN(d) ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function exportNote(s, n) {
+  if (!s.exportedAt) return '<span class="warn">ZIP 未作成</span>';
+  const more = s.exportedShots != null && n > s.exportedShots;
+  return `<span class="${more ? 'warn' : 'ok'}">ZIP 作成 ${fmtStamp(s.exportedAt)}（${s.exportedShots ?? '?'} 枚）${more ? ' ・ その後に追加あり' : ''}</span>`;
+}
+function lensSummary(shots) {
+  return ORDER.filter(k => shots.some(x => x.meta.lens === k)).join(' ');
 }
 async function renderPastSets() {
   const box = $('pastSets');
@@ -908,19 +919,22 @@ async function renderPastSets() {
   box.innerHTML = sets.length ? '' : '<div class="note">なし</div>';
   for (const s of sets) {
     const shots = await idbShotsOf(s.id);
-    const d = document.createElement('div'); d.className = 'row';
-    d.innerHTML = `<span style="flex:1">${s.id}<br><span class="note">基準 ${s.refLens} ・ ${shots.length} 枚${st.set && st.set.id === s.id ? ' ・ 使用中' : ''}</span></span>`;
+    const ref = shots.find(x => x.id === s.refShotId) || shots.find(x => x.meta.isRef) || shots[0];
+    const d = document.createElement('div'); d.className = 'setRow';
+    d.innerHTML = `${ref && ref.thumbURL ? `<img src="${ref.thumbURL}">` : '<img>'}<div class="info"><b>${fmtStamp(s.created)}</b>${st.set && st.set.id === s.id ? ' <span class="ok">使用中</span>' : ''}<br>${zipName(s.id)}<br>${shots.length} 枚 ・ ${lensSummary(shots) || '-'}<br>${exportNote(s, shots.length)}</div>`;
+    const bt = document.createElement('div'); bt.className = 'btns';
+    const bv = document.createElement('button'); bv.textContent = '確認'; bv.onclick = () => openViewer(s, shots);
     const bz = document.createElement('button'); bz.textContent = 'ZIP'; bz.onclick = () => downloadZip(s, shots.map(dbShot => ({ ...dbShot })), false);
     const br = document.createElement('button'); br.textContent = '続ける'; br.onclick = () => resumeSet(s, shots);
     const bd = document.createElement('button'); bd.textContent = '削除';
     bd.onclick = async () => {
-      if (!confirm(`${s.id}（${shots.length} 枚）を端末から削除しますか？`)) return;
+      if (!confirm(`${fmtStamp(s.created)} の組（${zipName(s.id)}、${shots.length} 枚）を端末から削除しますか？${s.exportedAt ? '' : '\nまだ ZIP を作っていません。'}`)) return;
       for (const x of shots) await idbDel('shots', x.id);
       await idbDel('sets', s.id);
       if (st.set && st.set.id === s.id) newSet();
       renderSetPanel();
     };
-    d.append(bz, br, bd); box.appendChild(d);
+    bt.append(bv, bz, br, bd); d.appendChild(bt); box.appendChild(d);
   }
 }
 async function buildZip(setRec, shots) {
@@ -932,13 +946,14 @@ async function buildZip(setRec, shots) {
     for (const x of sh.extras || []) if (x.blob) files.push({ name: dir + x.meta.file, data: x.blob });
     all.push(sh.meta);
   }
-  files.unshift({ name: dir + 'set.json', data: JSON.stringify({ set: setRec, shots: all, errors, exportedAt: new Date().toISOString() }, null, 1) });
+  const { exportedAt, exportedShots, ...setOut } = setRec;
+  files.unshift({ name: dir + 'set.json', data: JSON.stringify({ set: setOut, shots: all, errors, exportedAt: new Date().toISOString() }, null, 1) });
   return ZipStore.build(files);
 }
 async function downloadZip(setRec, shots, share) {
   $('zipMsg').textContent = 'ZIP を作成中…';
   try {
-    const zip = await buildZip(setRec, shots), name = `dolly_${setRec.id}.zip`;
+    const zip = await buildZip(setRec, shots), name = zipName(setRec.id);
     $('zipMsg').textContent = `${name}（${(zip.size / 1e6).toFixed(1)} MB）`;
     if (share) {
       const file = new File([zip], name, { type: 'application/zip' });
@@ -947,7 +962,18 @@ async function downloadZip(setRec, shots, share) {
       const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = name;
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     }
+    await markExported(setRec.id, shots.length);
+    toast(`${name} を作りました（${shots.length} 枚）`);
+    if (!$('setPanel').hidden) renderSetPanel();
   } catch (e) { if (e.name !== 'AbortError') $('zipMsg').textContent = logErr('zip', e); }
+}
+async function markExported(id, n) {
+  const at = new Date().toISOString();
+  if (st.set && st.set.id === id) { st.set.exportedAt = at; st.set.exportedShots = n; }
+  try {
+    const rec = await idb('sets', 'readonly', s => s.get(id));
+    if (rec) { rec.exportedAt = at; rec.exportedShots = n; await idbPut('sets', rec); }
+  } catch (e) { logErr('markExported', e); }
 }
 $('btnZip').onclick = () => st.set && downloadZip(setRecord(), st.set.shots, false);
 $('btnZipShare').onclick = () => st.set && downloadZip(setRecord(), st.set.shots, true);
@@ -962,7 +988,7 @@ async function resumeSet(s, shots) {
   busy('組を読み込み中');
   try {
     shots.sort((a, b) => a.meta.index - b.meta.index);
-    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, shots: [] };
+    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, shots: [] };
     for (const x of shots) {
       const bmp = await createImageBitmap(x.blob);
       const mid = document.createElement('canvas'); mid.width = s.AW * 2.25; mid.height = s.AH * 2.25;
@@ -978,6 +1004,120 @@ async function resumeSet(s, shots) {
     toast(`${s.id} を続けます`);
   } catch (e) { toast(logErr('resume', e), 5000); }
   busy(); updateShutter(); renderLensBar();
+}
+
+// ---------- 画像確認 ----------
+// 撮った画像を焦点距離の順に並べ、スライダーで切り替える（途中の位置では隣どうしを重ねて表示）
+const vw = { shots: [], set: null, imgs: [], pos: 0, showRef: false, token: 0 };
+const vcv = $('vCanvas');
+$('btnView').onclick = () => st.set && openViewer(setRecord(), st.set.shots);
+async function openViewer(setRec, shots) {
+  closeViewer();
+  const list = shots.slice().sort((a, b) => ORDER.indexOf(a.meta.lens) - ORDER.indexOf(b.meta.lens) || a.meta.index - b.meta.index);
+  if (!list.length) return;
+  const token = ++vw.token;
+  vw.set = setRec; vw.shots = list; vw.pos = 0;
+  const imgs = vw.imgs = [];
+  $('vSquare').checked = $('optSquare').checked;
+  $('viewer').hidden = false;
+  const sl = $('vSlider'); sl.max = list.length - 1; sl.value = 0;
+  $('vTicks').innerHTML = list.map(x => `<span>${x.meta.lens}${x.meta.isRef ? '*' : ''}</span>`).join('');
+  for (let i = 0; i < list.length; i++) {
+    $('vTitle').textContent = `読み込み中 ${i + 1}/${list.length}`;
+    try {
+      const bmp = await createImageBitmap(list[i].blob);
+      const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+      if (vw.token !== token) { c0close(c); return; }   // 読み込み中に閉じた
+      imgs[i] = c;
+    } catch (e) { logErr('viewer decode', e); imgs[i] = null; }
+    if (vw.token !== token) return;   // 読み込み中に閉じた
+    drawViewer();
+  }
+}
+function c0close(c) { if (c) c.width = c.height = 0; }
+function closeViewer() {
+  vw.token++;
+  for (const c of vw.imgs) c0close(c);
+  vw.imgs = []; vw.shots = []; vw.set = null;
+  $('viewer').hidden = true;
+}
+$('vClose').onclick = closeViewer;
+$('vZip').onclick = () => vw.set && downloadZip(vw.set, vw.shots.map(x => ({ ...x })).sort((a, b) => a.meta.index - b.meta.index), false);
+$('vSlider').oninput = e => { vw.pos = +e.target.value; drawViewer(); };
+$('vSlider').onchange = e => { vw.pos = Math.round(+e.target.value); e.target.value = vw.pos; drawViewer(); };
+for (const id of ['vSquare', 'vGrid', 'vBox']) $(id).onchange = drawViewer;
+const vRef = $('vRef');
+vRef.onpointerdown = e => { e.preventDefault(); vw.showRef = true; drawViewer(); };
+vRef.onpointerup = vRef.onpointerleave = vRef.onpointercancel = () => { if (vw.showRef) { vw.showRef = false; drawViewer(); } };
+vRef.oncontextmenu = e => e.preventDefault();
+// 画像を左右になぞっても切り替えられる
+let vDrag = null;
+vcv.onpointerdown = e => { vDrag = { x: e.clientX, p: vw.pos }; vcv.setPointerCapture(e.pointerId); };
+vcv.onpointermove = e => {
+  if (!vDrag || vw.shots.length < 2) return;
+  const p = Math.max(0, Math.min(vw.shots.length - 1, vDrag.p + (e.clientX - vDrag.x) / vcv.clientWidth * (vw.shots.length - 1) * 1.5));
+  vw.pos = p; $('vSlider').value = p; drawViewer();
+};
+vcv.onpointerup = vcv.onpointercancel = () => { if (!vDrag) return; vDrag = null; vw.pos = Math.round(vw.pos); $('vSlider').value = vw.pos; drawViewer(); };
+window.addEventListener('resize', () => { if (!$('viewer').hidden) drawViewer(); });
+
+function vShortInfo(m) {
+  const p = [];
+  if (m.isRef) p.push('<span class="ok">基準</span>');
+  else if (m.subject && m.subject.found) {
+    const sc = m.subject.scale, mv = Math.hypot(...(m.subject.moveOnScreen || [0, 0])) * 100;
+    const c = (v, t) => v < t[0] ? 'ok' : v < t[1] ? 'warn' : 'bad';
+    p.push(`大きさ <span class="${c(Math.abs(Math.log(sc)), TH.scale)}">×${sc}</span>`, `位置 <span class="${c(mv / 100, TH.pos)}">${mv.toFixed(1)}%</span>`);
+  } else p.push('<span class="bad">被写体の対応なし</span>');
+  if (m.pose) p.push(`向き差 左右${m.pose.yawDiff ?? '?'}° 上下${m.pose.pitchDiff}° 傾き${m.pose.rollDiff}°`);
+  if (m.distance) p.push(`距離 推定${m.distance.estimate_m}m/目標${m.distance.target_m}m`);
+  if (m.sharpness) p.push(`鮮明度 ${m.sharpness.subject256}`);
+  return p.join(' ・ ');
+}
+function drawViewer() {
+  if ($('viewer').hidden) return;
+  const n = vw.shots.length; if (!n) return;
+  const dpr = devicePixelRatio || 1, W = Math.round(vcv.clientWidth * dpr), H = Math.round(vcv.clientHeight * dpr);
+  if (vcv.width !== W || vcv.height !== H) { vcv.width = W; vcv.height = H; }
+  const g = vcv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const refI = Math.max(0, vw.shots.findIndex(x => x.meta.isRef));
+  let i0 = Math.floor(vw.pos), i1 = Math.min(n - 1, i0 + 1), f = vw.pos - i0;
+  if (vw.showRef) { i0 = i1 = refI; f = 0; }
+  const near = f < .5 ? i0 : i1, m = vw.shots[near].meta;
+  $('vTitle').textContent = `${m.lens}  ${m.isRef ? '基準' : vw.shots[near].name}${vw.showRef ? '（基準を表示中）' : ''}  ${near + 1}/${n}`;
+  $('vInfo').innerHTML = vShortInfo(m);
+  const base = vw.imgs[i0]; if (!base) return;
+  // 表示する範囲（画像の画素）
+  const iw = base.width, ih = base.height, sq = $('vSquare').checked;
+  const sr = sq ? [(iw - Math.min(iw, ih)) / 2, (ih - Math.min(iw, ih)) / 2, Math.min(iw, ih), Math.min(iw, ih)] : [0, 0, iw, ih];
+  const k = Math.min(W / sr[2], H / sr[3]), dw = sr[2] * k, dh = sr[3] * k, dx = (W - dw) / 2, dy = (H - dh) / 2;
+  const put = (c, a) => { if (!c) return; g.globalAlpha = a; g.drawImage(c, sr[0] * c.width / iw, sr[1] * c.height / ih, sr[2] * c.width / iw, sr[3] * c.height / ih, dx, dy, dw, dh); };
+  put(base, 1);
+  if (f > 0.001 && i1 !== i0) put(vw.imgs[i1], f);
+  g.globalAlpha = 1;
+  // 画像の座標 → 画面
+  const toS = (x, y) => [dx + (x - sr[0]) * k, dy + (y - sr[1]) * k];
+  if ($('vGrid').checked) {
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1 * dpr; g.beginPath();
+    for (const t of [1 / 3, 2 / 3]) { g.moveTo(dx + dw * t, dy); g.lineTo(dx + dw * t, dy + dh); g.moveTo(dx, dy + dh * t); g.lineTo(dx + dw, dy + dh * t); }
+    g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.beginPath(); const cx = dx + dw / 2, cy = dy + dh / 2, L = 10 * dpr;
+    g.moveTo(cx - L, cy); g.lineTo(cx + L, cy); g.moveTo(cx, cy - L); g.lineTo(cx, cy + L); g.stroke();
+  }
+  if ($('vBox').checked && vw.set && vw.set.refBox && vw.set.AW) {
+    const sx = iw / vw.set.AW, sy = ih / vw.set.AH, b = vw.set.refBox;
+    const p0 = toS(b[0] * sx, b[1] * sy), p1 = toS(b[2] * sx, b[3] * sy);
+    g.setLineDash([8 * dpr, 6 * dpr]); g.strokeStyle = '#6cf'; g.lineWidth = 2 * dpr;
+    g.strokeRect(p0[0], p0[1], p1[0] - p0[0], p1[1] - p0[1]); g.setLineDash([]);
+  }
+  if (!sq && $('optSquare').checked) {   // 正方形の外を暗く
+    const s0 = Math.min(iw, ih), a = toS((iw - s0) / 2, (ih - s0) / 2), b = toS((iw + s0) / 2, (ih + s0) / 2);
+    g.fillStyle = 'rgba(0,0,0,.5)';
+    g.fillRect(dx, dy, dw, a[1] - dy); g.fillRect(dx, b[1], dw, dy + dh - b[1]);
+    g.fillRect(dx, a[1], a[0] - dx, b[1] - a[1]); g.fillRect(b[0], a[1], dx + dw - b[0], b[1] - a[1]);
+  }
 }
 
 // ---------- 距離の目安 ----------
