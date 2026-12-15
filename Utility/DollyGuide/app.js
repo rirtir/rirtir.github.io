@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v6';
+const VERSION = 'DollyGuide v7';
 const $ = id => document.getElementById(id);
 const video = $('video'), overlay = $('overlay');
 const r2 = (v, d = 3) => (v == null || !isFinite(v)) ? null : Math.round(v * 10 ** d) / 10 ** d;
@@ -841,7 +841,7 @@ async function extraCrop(shot, gMain, box, ms) {
 // ---------- 組 ----------
 function setRecord() {
   const s = st.set;
-  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
+  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
 }
 async function addShot(shot) {
   st.set.shots.push(shot);
@@ -906,7 +906,8 @@ function fmtStamp(iso) { const d = new Date(iso); return isNaN(d) ? '' : `${d.ge
 function exportNote(s, n) {
   if (!s.exportedAt) return '<span class="warn">ZIP 未作成</span>';
   const more = s.exportedShots != null && n > s.exportedShots;
-  return `<span class="${more ? 'warn' : 'ok'}">ZIP 作成 ${fmtStamp(s.exportedAt)}（${s.exportedShots ?? '?'} 枚）${more ? ' ・ その後に追加あり' : ''}</span>`;
+  const resel = s.selectionAt && s.selectionAt > s.exportedAt;
+  return `<span class="${more || resel ? 'warn' : 'ok'}">ZIP 作成 ${fmtStamp(s.exportedAt)}（${s.exportedShots ?? '?'} 枚）${more ? ' ・ その後に追加あり' : ''}${resel ? ' ・ その後に選択を変更' : ''}</span>`;
 }
 function lensSummary(shots) {
   return ORDER.filter(k => shots.some(x => x.meta.lens === k)).join(' ');
@@ -937,17 +938,38 @@ async function renderPastSets() {
     bt.append(bv, bz, br, bd); d.appendChild(bt); box.appendChild(d);
   }
 }
+// 倍率ごとに使う1枚。画像確認で選んだもの、選んでいない倍率はいちばん新しいもの
+function selectionOf(setRec, shots) {
+  const groups = {};
+  for (const x of shots.slice().sort((a, b) => a.meta.index - b.meta.index)) (groups[x.meta.lens] = groups[x.meta.lens] || []).push(x);
+  const lenses = {}, sel = setRec.selection || {};
+  for (const k of ORDER) {
+    const g = groups[k]; if (!g) continue;
+    let i = g.findIndex(x => x.id === sel[k]), source = 'user';
+    if (i < 0) { i = g.length - 1; source = 'default-latest'; }
+    const x = g[i];
+    lenses[k] = { shotId: x.id, file: x.meta.file, name: x.name, take: `v${i + 1}`, takes: g.length, takeFiles: g.map(y => y.meta.file), source };
+  }
+  return {
+    note: '倍率ごとに使う1枚。source=user は画像確認で選んだもの、default-latest は選んでいないのでいちばん新しいもの。vN はその倍率の中で撮った順',
+    chosenAt: setRec.selectionAt || null,
+    sequence: ORDER.filter(k => lenses[k]).map(k => lenses[k].file),
+    lenses,
+  };
+}
 async function buildZip(setRec, shots) {
   const files = [], dir = setRec.id + '/';
-  const all = [];
+  const all = [], sel = selectionOf(setRec, shots), chosen = new Set(Object.values(sel.lenses).map(v => v.shotId));
   for (const sh of shots) {
+    const L = sel.lenses[sh.meta.lens];
+    const m = { ...sh.meta, selection: { selected: chosen.has(sh.id), take: L ? `v${L.takeFiles.indexOf(sh.meta.file) + 1}` : null, takes: L ? L.takes : 1, source: L ? L.source : null } };
     files.push({ name: dir + sh.meta.file, data: sh.blob });
-    files.push({ name: dir + sh.name + '.json', data: JSON.stringify(sh.meta, null, 1) });
+    files.push({ name: dir + sh.name + '.json', data: JSON.stringify(m, null, 1) });
     for (const x of sh.extras || []) if (x.blob) files.push({ name: dir + x.meta.file, data: x.blob });
-    all.push(sh.meta);
+    all.push(m);
   }
-  const { exportedAt, exportedShots, ...setOut } = setRec;
-  files.unshift({ name: dir + 'set.json', data: JSON.stringify({ set: setOut, shots: all, errors, exportedAt: new Date().toISOString() }, null, 1) });
+  const { exportedAt, exportedShots, selection, selectionAt, ...setOut } = setRec;
+  files.unshift({ name: dir + 'set.json', data: JSON.stringify({ set: setOut, selection: sel, shots: all, errors, exportedAt: new Date().toISOString() }, null, 1) });
   return ZipStore.build(files);
 }
 async function downloadZip(setRec, shots, share) {
@@ -966,6 +988,16 @@ async function downloadZip(setRec, shots, share) {
     toast(`${name} を作りました（${shots.length} 枚）`);
     if (!$('setPanel').hidden) renderSetPanel();
   } catch (e) { if (e.name !== 'AbortError') $('zipMsg').textContent = logErr('zip', e); }
+}
+async function saveSelection(setRec, lens, shotId) {
+  const at = new Date().toISOString();
+  const apply = r => { r.selection = { ...(r.selection || {}), [lens]: shotId }; r.selectionAt = at; };
+  apply(setRec);
+  if (st.set && st.set.id === setRec.id) apply(st.set);
+  try {
+    const rec = await idb('sets', 'readonly', s => s.get(setRec.id));
+    if (rec) { apply(rec); await idbPut('sets', rec); }
+  } catch (e) { logErr('saveSelection', e); }
 }
 async function markExported(id, n) {
   const at = new Date().toISOString();
@@ -988,7 +1020,7 @@ async function resumeSet(s, shots) {
   busy('組を読み込み中');
   try {
     shots.sort((a, b) => a.meta.index - b.meta.index);
-    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, shots: [] };
+    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refDist: s.refDist, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, shots: [] };
     for (const x of shots) {
       const bmp = await createImageBitmap(x.blob);
       const mid = document.createElement('canvas'); mid.width = s.AW * 2.25; mid.height = s.AH * 2.25;
@@ -1019,7 +1051,11 @@ async function openViewer(setRec, shots) {
   const token = ++vw.token;
   vw.set = setRec; vw.all = all; vw.pos = 0; vw.groups = {}; vw.pick = {};
   for (const x of all) (vw.groups[x.meta.lens] = vw.groups[x.meta.lens] || []).push(x);
-  for (const k in vw.groups) vw.pick[k] = vw.groups[k].length - 1;   // 既定はいちばん新しいもの
+  const saved = setRec.selection || {};
+  for (const k in vw.groups) {   // 前に選んだもの。なければいちばん新しいもの
+    const i = vw.groups[k].findIndex(x => x.id === saved[k]);
+    vw.pick[k] = i >= 0 ? i : vw.groups[k].length - 1;
+  }
   vw.ref = all.find(x => x.id === setRec.refShotId) || all.find(x => x.meta.isRef) || null;
   $('vSquare').checked = $('optSquare').checked;
   $('viewer').hidden = false;
@@ -1059,11 +1095,16 @@ function applyPick() {
     g.forEach((x, i) => {
       const b = document.createElement('button'); b.textContent = takeLabel(x);
       if (i === vw.pick[k]) b.className = 'on';
-      b.onclick = () => { vw.pick[k] = i; vw.pos = vw.shots.findIndex(y => y.meta.lens === k); applyPick(); };
+      b.onclick = () => {
+        vw.pick[k] = i; vw.pos = vw.shots.findIndex(y => y.meta.lens === k); applyPick();
+        if (vw.set) saveSelection(vw.set, k, x.id).then(() => { if (!$('setPanel').hidden) renderSetPanel(); });
+        toast(`${k} は ${takeLabel(x)} を使う（ZIP に記録します）`, 1500);
+      };
       row.appendChild(b);
     });
     box.appendChild(row);
   }
+  if (box.childElementCount) box.insertAdjacentHTML('beforeend', '<div class="note" style="flex-basis:100%">押したものを使う1枚として ZIP の set.json に記録します（選んでいない倍率はいちばん新しいもの）</div>');
   drawViewer();
 }
 function c0close(c) { if (c) c.width = c.height = 0; }
