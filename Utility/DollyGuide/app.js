@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v5';
+const VERSION = 'DollyGuide v6';
 const $ = id => document.getElementById(id);
 const video = $('video'), overlay = $('overlay');
 const r2 = (v, d = 3) => (v == null || !isFinite(v)) ? null : Math.round(v * 10 ** d) / 10 ** d;
@@ -1008,43 +1008,73 @@ async function resumeSet(s, shots) {
 
 // ---------- 画像確認 ----------
 // 撮った画像を焦点距離の順に並べ、スライダーで切り替える（途中の位置では隣どうしを重ねて表示）
-const vw = { shots: [], set: null, imgs: [], pos: 0, showRef: false, token: 0 };
+// 同じ倍率を何回か撮ったときは、倍率ごとにどれを並べるか選べる（v1, v2, …）
+const vw = { shots: [], all: [], groups: {}, pick: {}, ref: null, set: null, cache: new Map(), pos: 0, showRef: false, token: 0 };
 const vcv = $('vCanvas');
 $('btnView').onclick = () => st.set && openViewer(setRecord(), st.set.shots);
 async function openViewer(setRec, shots) {
   closeViewer();
-  const list = shots.slice().sort((a, b) => ORDER.indexOf(a.meta.lens) - ORDER.indexOf(b.meta.lens) || a.meta.index - b.meta.index);
-  if (!list.length) return;
+  const all = shots.slice().sort((a, b) => ORDER.indexOf(a.meta.lens) - ORDER.indexOf(b.meta.lens) || a.meta.index - b.meta.index);
+  if (!all.length) return;
   const token = ++vw.token;
-  vw.set = setRec; vw.shots = list; vw.pos = 0;
-  const imgs = vw.imgs = [];
+  vw.set = setRec; vw.all = all; vw.pos = 0; vw.groups = {}; vw.pick = {};
+  for (const x of all) (vw.groups[x.meta.lens] = vw.groups[x.meta.lens] || []).push(x);
+  for (const k in vw.groups) vw.pick[k] = vw.groups[k].length - 1;   // 既定はいちばん新しいもの
+  vw.ref = all.find(x => x.id === setRec.refShotId) || all.find(x => x.meta.isRef) || null;
   $('vSquare').checked = $('optSquare').checked;
   $('viewer').hidden = false;
-  const sl = $('vSlider'); sl.max = list.length - 1; sl.value = 0;
-  $('vTicks').innerHTML = list.map(x => `<span>${x.meta.lens}${x.meta.isRef ? '*' : ''}</span>`).join('');
-  for (let i = 0; i < list.length; i++) {
-    $('vTitle').textContent = `読み込み中 ${i + 1}/${list.length}`;
+  applyPick();
+  // 今並んでいるものを先に、残りの撮り直し分を後で読み込む
+  const order = [...vw.shots, ...all.filter(x => !vw.shots.includes(x))];
+  for (let i = 0; i < order.length; i++) {
+    const x = order[i];
+    if (vw.cache.has(x.id)) continue;
+    if (i < vw.shots.length) $('vTitle').textContent = `読み込み中 ${i + 1}/${vw.shots.length}`;
+    let c = null;
     try {
-      const bmp = await createImageBitmap(list[i].blob);
+      const bmp = await createImageBitmap(x.blob);
       const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-      const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
       c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
-      if (vw.token !== token) { c0close(c); return; }   // 読み込み中に閉じた
-      imgs[i] = c;
-    } catch (e) { logErr('viewer decode', e); imgs[i] = null; }
-    if (vw.token !== token) return;   // 読み込み中に閉じた
+    } catch (e) { logErr('viewer decode', e); }
+    if (vw.token !== token) { c0close(c); return; }   // 読み込み中に閉じた
+    vw.cache.set(x.id, c);
     drawViewer();
   }
+}
+function takeLabel(x) {
+  const g = vw.groups[x.meta.lens] || [x];
+  return x.meta.isRef ? '基準' : g.length > 1 ? `v${g.indexOf(x) + 1}` : '';
+}
+function applyPick() {
+  vw.shots = ORDER.filter(k => vw.groups[k]).map(k => vw.groups[k][vw.pick[k]]);
+  const sl = $('vSlider'); sl.max = Math.max(0, vw.shots.length - 1);
+  vw.pos = Math.min(vw.pos, vw.shots.length - 1); sl.value = vw.pos;
+  $('vTicks').innerHTML = vw.shots.map(x => `<span>${x.meta.lens}${takeLabel(x) ? ' ' + takeLabel(x) : ''}</span>`).join('');
+  const box = $('vTakes'); box.innerHTML = '';
+  for (const k of ORDER) {
+    const g = vw.groups[k]; if (!g || g.length < 2) continue;
+    const row = document.createElement('div'); row.className = 'takeRow';
+    row.innerHTML = `<span class="k">${k}</span>`;
+    g.forEach((x, i) => {
+      const b = document.createElement('button'); b.textContent = takeLabel(x);
+      if (i === vw.pick[k]) b.className = 'on';
+      b.onclick = () => { vw.pick[k] = i; vw.pos = vw.shots.findIndex(y => y.meta.lens === k); applyPick(); };
+      row.appendChild(b);
+    });
+    box.appendChild(row);
+  }
+  drawViewer();
 }
 function c0close(c) { if (c) c.width = c.height = 0; }
 function closeViewer() {
   vw.token++;
-  for (const c of vw.imgs) c0close(c);
-  vw.imgs = []; vw.shots = []; vw.set = null;
+  for (const c of vw.cache.values()) c0close(c);
+  vw.cache = new Map(); vw.all = []; vw.shots = []; vw.groups = {}; vw.pick = {}; vw.ref = null; vw.set = null;
   $('viewer').hidden = true;
 }
 $('vClose').onclick = closeViewer;
-$('vZip').onclick = () => vw.set && downloadZip(vw.set, vw.shots.map(x => ({ ...x })).sort((a, b) => a.meta.index - b.meta.index), false);
+$('vZip').onclick = () => vw.set && downloadZip(vw.set, vw.all.map(x => ({ ...x })).sort((a, b) => a.meta.index - b.meta.index), false);
 $('vSlider').oninput = e => { vw.pos = +e.target.value; drawViewer(); };
 $('vSlider').onchange = e => { vw.pos = Math.round(+e.target.value); e.target.value = vw.pos; drawViewer(); };
 for (const id of ['vSquare', 'vGrid', 'vBox']) $(id).onchange = drawViewer;
@@ -1082,20 +1112,20 @@ function drawViewer() {
   const dpr = devicePixelRatio || 1, W = Math.round(vcv.clientWidth * dpr), H = Math.round(vcv.clientHeight * dpr);
   if (vcv.width !== W || vcv.height !== H) { vcv.width = W; vcv.height = H; }
   const g = vcv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-  const refI = Math.max(0, vw.shots.findIndex(x => x.meta.isRef));
-  let i0 = Math.floor(vw.pos), i1 = Math.min(n - 1, i0 + 1), f = vw.pos - i0;
-  if (vw.showRef) { i0 = i1 = refI; f = 0; }
-  const near = f < .5 ? i0 : i1, m = vw.shots[near].meta;
-  $('vTitle').textContent = `${m.lens}  ${m.isRef ? '基準' : vw.shots[near].name}${vw.showRef ? '（基準を表示中）' : ''}  ${near + 1}/${n}`;
+  const i0 = Math.floor(vw.pos), i1 = Math.min(n - 1, i0 + 1);
+  let s0 = vw.shots[i0], s1 = vw.shots[i1], f = vw.pos - i0;
+  if (vw.showRef && vw.ref) { s0 = s1 = vw.ref; f = 0; }
+  const near = f < .5 ? s0 : s1, m = near.meta, tl = takeLabel(near);
+  $('vTitle').textContent = `${m.lens}${tl ? ' ' + tl : ''}  ${near.name}${vw.showRef ? '（基準を表示中）' : ''}`;
   $('vInfo').innerHTML = vShortInfo(m);
-  const base = vw.imgs[i0]; if (!base) return;
+  const base = vw.cache.get(s0.id); if (!base) return;
   // 表示する範囲（画像の画素）
   const iw = base.width, ih = base.height, sq = $('vSquare').checked;
   const sr = sq ? [(iw - Math.min(iw, ih)) / 2, (ih - Math.min(iw, ih)) / 2, Math.min(iw, ih), Math.min(iw, ih)] : [0, 0, iw, ih];
   const k = Math.min(W / sr[2], H / sr[3]), dw = sr[2] * k, dh = sr[3] * k, dx = (W - dw) / 2, dy = (H - dh) / 2;
   const put = (c, a) => { if (!c) return; g.globalAlpha = a; g.drawImage(c, sr[0] * c.width / iw, sr[1] * c.height / ih, sr[2] * c.width / iw, sr[3] * c.height / ih, dx, dy, dw, dh); };
   put(base, 1);
-  if (f > 0.001 && i1 !== i0) put(vw.imgs[i1], f);
+  if (f > 0.001 && s1 !== s0) put(vw.cache.get(s1.id), f);
   g.globalAlpha = 1;
   // 画像の座標 → 画面
   const toS = (x, y) => [dx + (x - sr[0]) * k, dy + (y - sr[1]) * k];

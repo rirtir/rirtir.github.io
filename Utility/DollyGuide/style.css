@@ -93,3 +93,8 @@ td, th { border-bottom:1px solid #333; padding:4px; text-align:left; }
 .setRow .info { flex:1; min-width:0; font-size:12px; line-height:1.45; }
 .setRow .btns { display:flex; flex-direction:column; gap:4px; }
 .setRow .btns button { padding:4px 8px; font-size:12px; }
+#vTakes { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; }
+.takeRow { display:flex; align-items:center; gap:4px; }
+.takeRow .k { color:#9cf; font-size:12px; font-weight:bold; }
+.takeRow button { padding:3px 9px; font-size:13px; }
+.takeRow button.on { background:#fc4; color:#000; border-color:#fc4; }
