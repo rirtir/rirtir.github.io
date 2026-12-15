@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v3';
+const VERSION = 'DollyGuide v4';
 const $ = id => document.getElementById(id);
 const video = $('video'), overlay = $('overlay');
 const r2 = (v, d = 3) => (v == null || !isFinite(v)) ? null : Math.round(v * 10 ** d) / 10 ** d;
@@ -561,18 +561,27 @@ function drawOverlay() {
   } else {
     c.strokeStyle = 'rgba(255,255,255,.5)'; cross(c, [W / 2, H / 2], 12);
   }
-  // 向きと平行移動のゲージ（ならした値）。点が中心の円に入れば合っている
-  const y = smoothed('yaw'), p = smoothed('pitch'), r = smoothed('roll');
-  if (p != null) {
-    const R0 = Math.min(44, W * .11), cx = R0 + 10, cy = H - R0 - 10;
-    // 点の位置＝基準に対して今ずれている方向（照準のように、点を中心へ持っていく）。向きは ±3° で円の縁
-    gauge(c, cx, cy, R0, y == null ? null : y / 3, -p / 3, TH.tilt[0] / 3, '向き', r);
-    // 平行移動は被写体までの距離の ±5% で円の縁（1 m 先なら ±5 cm）
-    const T = st.phase === 'guide' ? smoothedTranslation() : null;
-    if (T) gauge(c, W - R0 - 10, cy, R0, T.ratio[0] == null ? null : -T.ratio[0] / 0.05, -T.ratio[1] / 0.05, 0.01 / 0.05, '位置');
-  }
+  drawGauges();
 }
-// gx,gy：-1..1 で円の縁。null は不明
+// 向きと平行移動のゲージ（ならした値）。撮影ボタンの左右に置く。点が中心の円に入れば合っている
+function gaugeCtx(id) {
+  const cv = $(id), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+  return { c, W, H };
+}
+function drawGauges() {
+  const y = smoothed('yaw'), p = smoothed('pitch'), r = smoothed('roll');
+  if ($('gOri').clientWidth < 30) return;
+  const A = gaugeCtx('gOri'), B = gaugeCtx('gPos');
+  const R0 = Math.min(A.W, A.H) / 2 - 8;
+  // 点の位置＝基準に対して今ずれている方向（照準のように、点を中心へ持っていく）。向きは ±3° で円の縁
+  if (p != null) gauge(A.c, A.W / 2, A.H / 2 + 5, R0, y == null ? null : y / 3, -p / 3, TH.tilt[0] / 3, '向き', r);
+  // 平行移動は被写体までの距離の ±5% で円の縁（1 m 先なら ±5 cm）
+  const T = st.phase === 'guide' ? smoothedTranslation() : null;
+  gauge(B.c, B.W / 2, B.H / 2 + 5, R0, T ? (T.ratio[0] == null ? null : -T.ratio[0] / 0.05) : undefined, T ? -T.ratio[1] / 0.05 : undefined, 0.01 / 0.05, '位置');
+}
+// gx,gy：-1..1 で円の縁。null は不明、undefined は点を描かない
 function gauge(c, cx, cy, R0, gx, gy, okR, label, roll) {
   c.fillStyle = 'rgba(0,0,0,.45)'; c.beginPath(); c.arc(cx, cy, R0, 0, 7); c.fill();
   c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1;
@@ -584,6 +593,8 @@ function gauge(c, cx, cy, R0, gx, gy, okR, label, roll) {
     c.strokeStyle = Math.abs(roll) < TH.tilt[0] ? 'rgba(90,220,90,.9)' : 'rgba(255,110,110,.9)'; c.lineWidth = 2;
     c.beginPath(); c.moveTo(cx - R0 * Math.cos(a), cy - R0 * Math.sin(a)); c.lineTo(cx + R0 * Math.cos(a), cy + R0 * Math.sin(a)); c.stroke();
   }
+  const lab = () => { c.fillStyle = '#fff'; c.font = '11px sans-serif'; c.textAlign = 'center'; c.fillText(label, cx, cy - R0 - 3); c.textAlign = 'start'; };
+  if (gx === undefined) { lab(); return; }
   const clamp = v => Math.max(-1, Math.min(1, v));
   const x = gx == null ? 0 : clamp(gx), yv = gy == null ? 0 : clamp(gy);
   const ok = Math.hypot(gx ?? 0, gy ?? 0) < okR;

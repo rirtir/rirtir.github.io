@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000">
 <title>ドリーズーム撮影ガイド</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=3">
+<link rel="stylesheet" href="./style.css?v=4">
 </head>
 <body>
 <div id="app">
@@ -20,30 +20,35 @@
     <video id="video" playsinline muted autoplay></video>
     <canvas id="overlay"></canvas>
     <div id="hint"></div>
+    <div id="hudTop">
+      <div class="m big" id="mDist"><span class="k">距離</span><span class="v">—</span></div>
+      <div class="hrow">
+        <div class="m" id="mTilt"><span class="k">向き</span><span class="v">—</span></div>
+        <div class="m" id="mPos"><span class="k">移動</span><span class="v">—</span></div>
+      </div>
+    </div>
+    <div id="hudBottom">
+      <div class="m" id="mBg"><span class="k">被写体</span><span class="v">—</span></div>
+      <div class="m small" id="mInfo"><span class="v">—</span></div>
+    </div>
     <div id="busy"></div>
-  </div>
-
-  <div id="metrics">
-    <div class="m big" id="mDist"><span class="k">距離</span><span class="v">—</span></div>
-    <div class="m" id="mTilt"><span class="k">向き</span><span class="v">—</span></div>
-    <div class="m" id="mPos"><span class="k">平行移動</span><span class="v">—</span></div>
-    <div class="m wide" id="mBg"><span class="k">被写体</span><span class="v">—</span></div>
-    <div class="m small" id="mInfo"><span class="v">—</span></div>
   </div>
 
   <div id="controls">
     <div id="selectCtl" style="display:none">
       <div class="row">被写体の枠 <input id="boxSize" type="range" min="8" max="80" value="30"> </div>
-      <div class="row">基準の距離 <input id="refDist" type="number" inputmode="decimal" step="0.01" style="width:5.5em"> m（被写体まで。目安でよい）</div>
+      <div class="row">基準の距離 <input id="refDist" type="number" inputmode="decimal" step="0.01" style="width:5.5em"> m（目安でよい）</div>
       <div class="row"><button id="btnRetake">撮り直す</button><button id="btnConfirm" class="primary">この被写体で決定</button></div>
     </div>
     <div id="shootCtl">
-      <div class="row">
+      <div class="shootRow">
+        <canvas id="gOri" class="gauge"></canvas>
+        <button id="btnShutter" class="shutter" disabled><span id="shutterLabel">開始</span></button>
+        <canvas id="gPos" class="gauge"></canvas>
+      </div>
+      <div class="row onionRow">
         <label class="onion">重ね <input id="onion" type="range" min="0" max="80" value="35"></label>
         <select id="onionMode"><option value="box">被写体だけ</option><option value="full">全体</option></select>
-      </div>
-      <div class="row center">
-        <button id="btnShutter" class="shutter" disabled><span id="shutterLabel">開始</span></button>
       </div>
     </div>
   </div>
@@ -118,6 +123,6 @@
 
 <div id="toast"></div>
 <script src="./zip.js?v=1"></script>
-<script src="./app.js?v=3"></script>
+<script src="./app.js?v=4"></script>
 </body>
 </html>
