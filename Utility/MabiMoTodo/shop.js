@@ -42,7 +42,7 @@ function shopState() {
 }
 
 // アイコンを差し替えたら上げる（ブラウザに残った古い画像を読み直させる）
-const ICON_VER = "20261217a";
+const ICON_VER = "20261217b";
 function itemIcon(g) {
   const src = (typeof ITEM_ICONS !== "undefined") && (ITEM_ICONS[g] || (/スクロール/.test(g) ? ITEM_ICONS["スクロール"] : null));
   if (!src) return null;
