@@ -42,7 +42,7 @@ function shopState() {
 }
 
 // アイコンを差し替えたら上げる（ブラウザに残った古い画像を読み直させる）
-const ICON_VER = "20261213l";
+const ICON_VER = "20261217a";
 function itemIcon(g) {
   const src = (typeof ITEM_ICONS !== "undefined") && (ITEM_ICONS[g] || (/スクロール/.test(g) ? ITEM_ICONS["スクロール"] : null));
   if (!src) return null;
@@ -492,6 +492,19 @@ function pinnedNeeds(list, ss) {
   const all = new Map(full), left = new Map(rem);
   for (const [k, v] of recipeNeeds(full)) all.set(k, (all.get(k) || 0) + v);
   for (const [k, v] of recipeNeeds(rem)) left.set(k, (left.get(k) || 0) + v);
+  const box = el("section", "sec needList");
+  const h = el("h2", "needHead", "ピン止めした品に要るもの（全部）");
+  h.append(depthToggle());
+  box.append(h);
+  box.append(el("p", "hint", deepMats()
+    ? "料理・加工品の材料は、作れないもの（最小単位）まで分解しています。"
+    : "料理・加工品の材料はそのまま出しています（生クリームなど）。「最小単位」で分解できます。"));
+  needRows(box, all, left);
+  return box;
+}
+
+// 要るものを、料理・加工品・材料（小分類ごと）・通貨に分けて行にする。left があれば、そろった分を薄く出す
+function needRows(box, all, left = null) {
   const cat = catalog();
   const groupOf = k => {
     if (k === "ゴールド") return "通貨";
@@ -507,13 +520,6 @@ function pinnedNeeds(list, ss) {
     return (ITEM_SUBS[g] || []).map(sub => [sub, keys.filter(k => cat.get(k)?.sub === sub)])
       .concat([[g, keys.filter(k => !(ITEM_SUBS[g] || []).includes(cat.get(k)?.sub))]]).filter(([, L]) => L.length);
   };
-  const box = el("section", "sec needList");
-  const h = el("h2", "needHead", "ピン止めした品に要るもの（全部）");
-  h.append(depthToggle());
-  box.append(h);
-  box.append(el("p", "hint", deepMats()
-    ? "料理・加工品の材料は、作れないもの（最小単位）まで分解しています。"
-    : "料理・加工品の材料はそのまま出しています（生クリームなど）。「最小単位」で分解できます。"));
   for (const [g, label] of NEED_GROUPS) {
     rowsOf(g).forEach(([sub, keys], i) => {
       keys.sort((a, b) => (b === "ゴールド") - (a === "ゴールド") || a.localeCompare(b, "ja"));
@@ -525,14 +531,15 @@ function pinnedNeeds(list, ss) {
       const wrap = el("div", "needItems");
       for (const k of keys) {
         const c = chip(k, all.get(k));
-        const l = left.get(k) || 0;
-        if (!l) c.classList.add("got");
-        else if (l < all.get(k)) c.append(el("span", "needLeft", `残り${fmtN(l)}`));
+        if (left) {
+          const l = left.get(k) || 0;
+          if (!l) c.classList.add("got");
+          else if (l < all.get(k)) c.append(el("span", "needLeft", `残り${fmtN(l)}`));
+        }
         wrap.append(c);
       }
       row.append(wrap);
       box.append(row);
     });
   }
-  return box;
 }

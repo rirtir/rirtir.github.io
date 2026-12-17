@@ -93,6 +93,7 @@ function classify(x) {
 function renderItems() {
   const ss = shopState();
   ss.itemMajor ||= "加工品";
+  ss.itemPins ||= {};
   const view = $("#itemView");
   view.innerHTML = "";
   const cat = catalog();
@@ -112,12 +113,14 @@ function renderItems() {
     const q = (ss.itemQ || "").trim();
     chips.innerHTML = "";
     chips.hidden = !!q;
-    for (const m of ITEM_MAJORS) {
-      const b = el("button", "chip" + (ss.itemMajor === m ? " on" : ""), m);
+    for (const m of [PIN_MAJOR, ...ITEM_MAJORS]) {
+      const label = m === PIN_MAJOR ? `★ ピン止め（${Object.keys(ss.itemPins).length}）` : m;
+      const b = el("button", "chip" + (ss.itemMajor === m ? " on" : "") + (m === PIN_MAJOR ? " pinChip" : ""), label);
       b.onclick = () => { ss.itemMajor = m; save(); draw(); };
       chips.append(b);
     }
     body.innerHTML = "";
+    if (!q && ss.itemMajor === PIN_MAJOR) { drawItemPins(body, draw); return; }
     const list = [...cat.values()].filter(x => q ? x.name.includes(q) : x.major === ss.itemMajor);
     if (!list.length) { body.append(el("p", "empty", "見つかりませんでした。")); return; }
     const subs = q ? ITEM_MAJORS.flatMap(m => ITEM_SUBS[m].map(s => [m, s])) : ITEM_SUBS[ss.itemMajor].map(s => [ss.itemMajor, s]);
@@ -127,7 +130,7 @@ function renderItems() {
       const sec = el("section", "itemSec");
       sec.append(el("h3", null, q ? `${m} › ${s}` : s));
       const grid = el("div", "itemGrid");
-      for (const x of sortItems(xs)) grid.append(itemTile(x));
+      for (const x of sortItems(xs)) grid.append(itemTile(x, draw));
       sec.append(grid);
       body.append(sec);
     }
@@ -154,8 +157,9 @@ function howToGet(x) {
   return w.join("・");
 }
 
-function itemTile(x) {
+function itemTile(x, redraw) {
   const b = el("button", "itemTile");
+  b.append(itemPinStar(x.name, redraw));
   const ic = itemIcon(x.name);
   b.append(ic || el("span", "itemIcon noIcon"));
   const t = el("span", "itTxt");
@@ -165,6 +169,72 @@ function itemTile(x) {
   b.append(t);
   b.onclick = () => openItem(x.name);
   return b;
+}
+
+// ---- アイテムのピン止め（作りたい品を並べ、要る材料を一次・最小単位で出す） ----
+const PIN_MAJOR = "★";
+function itemPinStar(name, redraw) {
+  const ss = shopState();
+  ss.itemPins ||= {};
+  const on = name in ss.itemPins;
+  const s = el("span", "itPin" + (on ? " on" : ""), on ? "★" : "☆");
+  s.title = on ? "ピン止めを外す" : "ピン止め（作りたい品の材料をまとめて出す）";
+  s.onclick = e => {
+    e.stopPropagation();
+    if (on) delete ss.itemPins[name]; else ss.itemPins[name] = 1;
+    save();
+    if (redraw) redraw(); else render();
+  };
+  return s;
+}
+
+function drawItemPins(body, redraw) {
+  const ss = shopState();
+  const names = Object.keys(ss.itemPins);
+  if (!names.length) {
+    body.append(el("p", "empty", "ピン止めした品はありません。品の左上の ☆ を押すと、ここに集まります。"));
+    return;
+  }
+  const sec = el("section", "itemSec");
+  sec.append(el("h3", null, "作りたい品（個数を変えられます）"));
+  const list = el("div", "pinItems");
+  for (const n of names) {
+    const row = el("div", "pinItem");
+    row.append(itemPinStar(n, redraw));
+    const ic = itemIcon(n);
+    row.append(ic || el("span", "itemIcon noIcon"));
+    const nm = el("span", "pinName findLink", n);
+    nm.onclick = () => openItem(n);
+    row.append(nm);
+    const minus = el("button", "small", "−"), plus = el("button", "small", "＋");
+    const inp = el("input", "pinQty");
+    inp.type = "number"; inp.min = 1; inp.value = ss.itemPins[n];
+    const set = v => { ss.itemPins[n] = Math.max(1, Math.round(v) || 1); save(); redraw(); };
+    minus.onclick = () => set(ss.itemPins[n] - 1);
+    plus.onclick = () => set(ss.itemPins[n] + 1);
+    inp.onchange = () => set(+inp.value);
+    const qty = el("span", "pinQtyBox");
+    qty.append(minus, inp, el("span", null, "個"), plus);
+    row.append(qty);
+    if (!recipeOf(n)) row.append(el("span", "note", "作れない品（そのまま集める）"));
+    list.append(row);
+  }
+  sec.append(list);
+  body.append(sec);
+
+  // 要るもの：作れる品は材料に分け、作れない品はそのまま数える
+  const want = new Map(names.map(n => [n, ss.itemPins[n]]));
+  const all = recipeNeeds(new Map([...want].filter(([n]) => recipeOf(n))));
+  for (const [n, v] of want) if (!recipeOf(n)) all.set(n, (all.get(n) || 0) + v);
+  const box = el("section", "sec needList");
+  const h = el("h2", "needHead", "作るのに要るもの");
+  h.append(depthToggle());
+  box.append(h);
+  box.append(el("p", "hint", deepMats()
+    ? "作れる材料（生クリームなど）も、作れないもの（最小単位）まで分解しています。"
+    : "料理・加工品に直接使う材料です（生クリームなど）。「最小単位」で作れないものまで分解します。"));
+  needRows(box, all);
+  body.append(box);
 }
 
 // ---- 詳細ダイアログ ----
@@ -200,6 +270,7 @@ function drawItem() {
   ht.append(el("b", null, x.name));
   if (x.major) ht.append(el("span", "idCat", x.major === x.sub ? x.major : `${x.major} › ${x.sub}`));
   head.append(ht);
+  head.append(itemPinStar(x.name, () => { drawItem(); if (!$("#itemView").hidden) renderItems(); }));
   const close = el("button", "small idClose", "閉じる");
   close.onclick = () => dlg.close();
   head.append(close);

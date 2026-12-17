@@ -283,3 +283,19 @@ dialog.syncAsk .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .needHead .depthSeg{font-weight:normal}
 button.depthMini{flex:none;padding:1px 6px;font-size:12px;background:#eef3fb;color:#2f6fd0;border:1px solid #c6d6ee;border-radius:6px;cursor:pointer}
 button.depthMini:hover{background:#dde8f8}
+
+/* アイテムのピン止め */
+button.itemTile{position:relative}
+.itPin{flex:none;width:20px;text-align:center;font-size:16px;line-height:1;color:#c3c8d0;cursor:pointer;margin-right:-4px}
+.itPin.on{color:#f2a91c}
+.itPin:hover{color:#f2a91c}
+.idHead .itPin{font-size:22px;width:28px}
+button.chip.pinChip{border-color:#f2a91c}
+button.chip.pinChip.on{background:#f2a91c;border-color:#f2a91c;color:#fff}
+.pinItems{display:flex;flex-direction:column;gap:4px}
+.pinItem{display:flex;align-items:center;gap:8px;padding:4px 6px;border-bottom:1px solid #eef1f5;flex-wrap:wrap}
+.pinItem .itemIcon{width:34px;height:34px;margin:0}
+.pinName{font-weight:bold;cursor:pointer;min-width:8em}
+.pinQtyBox{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
+.pinQtyBox button{width:30px;padding:3px 0}
+.pinQty{width:4.5em;text-align:right;padding:3px 4px}

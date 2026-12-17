@@ -141,7 +141,7 @@ function render() {
   $("#itemView").hidden = tab !== "items";
   $("#toolbar").style.display = tab === "items" ? "none" : "";
   $("#taskAdd").hidden = tab !== "todo";
-  if (tab === "items") { $("#editPanel").hidden = true; if (!$("#itemView").childElementCount) renderItems(); return; }
+  if (tab === "items") { $("#editPanel").hidden = true; renderItems(); return; }
   if (tab === "shop") { renderShop(); renderEditor(); return; }
 
   const pinOnly = state.todoPinOnly && !edit;
@@ -322,3 +322,6 @@ setInterval(() => {
 }, 30000);
 renderResetInfo();
 render();
+
+// 画像をこの端末に残す仕組み（sw.js）。file:// では動かない
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("./sw.js").catch(e => console.warn(e));
