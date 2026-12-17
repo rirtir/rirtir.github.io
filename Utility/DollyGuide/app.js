@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v8';
+const VERSION = 'DollyGuide v9';
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -560,6 +560,8 @@ function drawOverlay() {
   if (st.phase === 'select' && st.pending) {
     c.drawImage(st.pending.mid, 0, 0, W, H);
     shadeOutsideSquare(c, k, W, H);
+    // 同じ基準で前に選んだ被写体（別の組）
+    for (const ob of st.pending.otherBoxes || []) { c.setLineDash([4, 4]); c.strokeStyle = 'rgba(150,200,255,.8)'; c.lineWidth = 1.5; c.strokeRect(ob[0] * k, ob[1] * k, (ob[2] - ob[0]) * k, (ob[3] - ob[1]) * k); c.setLineDash([]); }
     if (st.pending.box) { const b = st.pending.box; c.strokeStyle = '#ff0'; c.lineWidth = 2; c.strokeRect(b[0] * k, b[1] * k, (b[2] - b[0]) * k, (b[3] - b[1]) * k); }
     return;
   }
@@ -692,6 +694,7 @@ $('btnShutter').onclick = async () => {
 };
 
 async function shootRef() {
+  $('btnRetake').textContent = '撮り直す';
   busy('撮影中…動かさないで');
   const cap = await burstCapture(+$('optBurst').value, null);
   busy('処理中');
@@ -719,7 +722,46 @@ overlay.addEventListener('pointerdown', e => {
   setPendingBox((e.clientX - b.left) / k, (e.clientY - b.top) / k);
 });
 $('boxSize').oninput = () => { if (st.pending && st.pending.tap) setPendingBox(...st.pending.tap); };
-$('btnRetake').onclick = () => { releaseCanvas(st.pending && st.pending.cap.canvas); st.pending = null; st.phase = 'noref'; updateShutter(); renderLensBar(); };
+$('btnRetake').onclick = () => {
+  const reuse = st.pending && st.pending.reuse;
+  releaseCanvas(st.pending && st.pending.cap.canvas); st.pending = null;
+  st.phase = reuse && st.set && st.ref ? 'guide' : 'noref';   // 別の被写体の選択をやめたときは元の組に戻る
+  $('btnRetake').textContent = '撮り直す';
+  updateShutter(); renderLensBar();
+};
+// 同じ基準写真で、別の被写体を選んで新しい組を始める（同じシーンを被写体ごとにドリーズームする）
+async function startReuse(setRec, shots) {
+  if (st.phase === 'start') { toast('先に開始してください'); return; }
+  if (st.bursting || st.switching) return;
+  const ref = shots.find(x => x.id === setRec.refShotId) || shots.find(x => x.meta.isRef);
+  if (!ref) { toast('基準写真が見つかりません'); return; }
+  busy('基準写真を読み込み中');
+  try {
+    const m = ref.meta;
+    const bmp = await createImageBitmap(ref.blob);
+    const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+    cv.getContext('2d', { colorSpace: 'srgb' }).drawImage(bmp, 0, 0); bmp.close && bmp.close();
+    if (setRec.AW) { st.AW = setRec.AW; st.AH = setRec.AH; }
+    const cap = {
+      canvas: cv, frames: (m.burst && m.burst.list) || [], settings: m.trackSettings, colorSpace: (m.color && m.color.canvasColorSpace) || 'srgb',
+      best: { i: m.burst && m.burst.bestIndex, gyro: m.burst && m.burst.bestGyro, sharp: m.burst && m.burst.bestSharp, time: m.time, sensors: m.sensors },
+    };
+    const sceneId = (setRec.scene && setRec.scene.sceneId) || setRec.id;
+    let sib = [];
+    try { sib = (await idbAll('sets')).filter(x => ((x.scene && x.scene.sceneId) || x.id) === sceneId && x.refBox); } catch (e) {}
+    st.pending = {
+      cap, blob: ref.blob, fmt: /png/.test(m.format || '') ? 'png' : 'jpeg', mid: makeMid(cv), lens: m.lens, box: null, settings: m.trackSettings,
+      device: m.device, hwZoom: m.zoom ? m.zoom.hardware : 1, softZoom: m.zoom ? m.zoom.softwareCrop : 1,
+      reuse: { sceneId, setId: setRec.id, shotId: ref.id, meta: m }, otherBoxes: sib.map(x => x.refBox),
+    };
+    st.phase = 'select';
+    const z = planZ(); $('refDist').value = (z * rOf(m.lens)).toFixed(2); st.refDistPrefill = $('refDist').value;
+    $('btnRetake').textContent = 'やめる';
+    $('setPanel').hidden = true;
+    toast(`${m.lens} の基準写真で、別の被写体をタップしてください（点線は選んだことのある被写体）`, 4000);
+  } catch (e) { toast(logErr('reuse', e), 5000); }
+  busy(); updateShutter(); renderLensBar();
+}
 $('btnConfirm').onclick = async () => {
   const p = st.pending;
   if (!p.box) { toast('被写体をタップしてください'); return; }
@@ -729,8 +771,10 @@ $('btnConfirm').onclick = async () => {
     const setId = 'S' + stamp();
     st.set = { id: setId, created: new Date().toISOString(), refLens: p.lens, refBox: p.box.map(v => r2(v, 2)), refTap: p.tap ? p.tap.map(v => r2(v, 2)) : null,
       refDist: isFinite(refDist) && refDist > 0 ? refDist : null, refDistSource: !(refDist > 0) ? null : $('refDist').value === st.refDistPrefill ? 'plan-suggestion' : 'user-entered',
-      annotation: {}, AW: st.AW, AH: st.AH, shots: [] };
-    const shot = await buildShot(p.cap, p.blob, p.fmt, p.mid, { isRef: true, box: p.box, res: null, device: p.device, hwZoom: p.hwZoom, softZoom: p.softZoom });
+      annotation: {}, AW: st.AW, AH: st.AH, shots: [],
+      scene: p.reuse ? { sceneId: p.reuse.sceneId, refSourceSetId: p.reuse.setId, refSourceShotId: p.reuse.shotId } : { sceneId: setId } };
+    const shot = await buildShot(p.cap, p.blob, p.fmt, p.mid, { isRef: true, box: p.box, res: null, device: p.device, hwZoom: p.hwZoom, softZoom: p.softZoom, lens: p.lens, reuse: p.reuse });
+    $('btnRetake').textContent = '撮り直す';
     releaseCanvas(p.cap.canvas);
     st.pending = null;
     await setReference(shot);
@@ -804,6 +848,12 @@ async function buildShot(cap, blob, fmt, mid, o) {
     meta.analysis = { features: R.nFeat, ms: R.ms };
   }
   addSubjectGeometry(meta.subject, o.isRef ? set.refTap : null, W, H);
+  if (o.reuse) {   // 別の組の基準写真をそのまま使った（画像は同じもの）
+    const rm = o.reuse.meta;
+    if (rm.camera) meta.camera = rm.camera;
+    if (rm.color) meta.color = rm.color;
+    meta.refReusedFrom = { setId: o.reuse.setId, shotId: o.reuse.shotId, file: rm.file, note: '同じシーンの別の組の基準写真と同じ画像。被写体の枠だけ違う' };
+  }
   const thumb = document.createElement('canvas'); thumb.width = 120; thumb.height = 160; thumb.getContext('2d').drawImage(mid, 0, 0, 120, 160);
   return { id, setId: set.id, name, meta, blob, extras: [], mid, thumbURL: thumb.toDataURL('image/jpeg', .7) };
 }
@@ -920,7 +970,7 @@ async function extraCrop(shot, gMain, box, ms) {
 // ---------- 組 ----------
 function setRecord() {
   const s = st.set;
-  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
+  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, scene: s.scene || { sceneId: s.id }, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
 }
 async function addShot(shot) {
   st.set.shots.push(shot);
@@ -976,7 +1026,7 @@ function renderSetPanel() {
     }
     list.appendChild(d);
   }
-  $('btnZip').disabled = $('btnZipShare').disabled = $('btnView').disabled = !s || !s.shots.length;
+  $('btnZip').disabled = $('btnZipShare').disabled = $('btnView').disabled = $('btnReuse').disabled = !s || !s.shots.length;
   renderAnnotation();
   if (s) $('curSetInfo').innerHTML = `${$('curSetInfo').innerHTML}<br>${zipName(s.id)} ・ ${exportNote(s, s.shots.length)}`;
   renderPastSets();
@@ -998,15 +1048,19 @@ async function renderPastSets() {
   try { sets = await idbAll('sets'); } catch (e) { box.textContent = '読めません: ' + e.message; return; }
   sets.sort((a, b) => b.id.localeCompare(a.id));
   box.innerHTML = sets.length ? '' : '<div class="note">なし</div>';
+  const sceneCount = {};
+  for (const s of sets) { const k = (s.scene && s.scene.sceneId) || s.id; sceneCount[k] = (sceneCount[k] || 0) + 1; }
   for (const s of sets) {
     const shots = await idbShotsOf(s.id);
+    const sid = (s.scene && s.scene.sceneId) || s.id;
     const ref = shots.find(x => x.id === s.refShotId) || shots.find(x => x.meta.isRef) || shots[0];
     const d = document.createElement('div'); d.className = 'setRow';
-    d.innerHTML = `${ref && ref.thumbURL ? `<img src="${ref.thumbURL}">` : '<img>'}<div class="info"><b>${fmtStamp(s.created)}</b>${st.set && st.set.id === s.id ? ' <span class="ok">使用中</span>' : ''}<br>${zipName(s.id)}<br>${shots.length} 枚 ・ ${lensSummary(shots) || '-'}<br>${exportNote(s, shots.length)}</div>`;
+    d.innerHTML = `${ref && ref.thumbURL ? `<img src="${ref.thumbURL}">` : '<img>'}<div class="info"><b>${fmtStamp(s.created)}</b>${st.set && st.set.id === s.id ? ' <span class="ok">使用中</span>' : ''}<br>${zipName(s.id)}${sceneCount[sid] > 1 ? `<br><span class="acc">シーン ${sid}（${sceneCount[sid]} 組）${s.scene && s.scene.refSourceSetId ? ' ・ 基準を共有' : ' ・ 最初の組'}</span>` : ''}<br>${shots.length} 枚 ・ ${lensSummary(shots) || '-'}<br>${exportNote(s, shots.length)}</div>`;
     const bt = document.createElement('div'); bt.className = 'btns';
     const bv = document.createElement('button'); bv.textContent = '確認'; bv.onclick = () => openViewer(s, shots);
     const bz = document.createElement('button'); bz.textContent = 'ZIP'; bz.onclick = () => downloadZip(s, shots.map(dbShot => ({ ...dbShot })), false);
     const br = document.createElement('button'); br.textContent = '続ける'; br.onclick = () => resumeSet(s, shots);
+    const bo = document.createElement('button'); bo.textContent = '別の被写体'; bo.onclick = () => startReuse(s, shots);
     const bd = document.createElement('button'); bd.textContent = '削除';
     bd.onclick = async () => {
       if (!confirm(`${fmtStamp(s.created)} の組（${zipName(s.id)}、${shots.length} 枚）を端末から削除しますか？${s.exportedAt ? '' : '\nまだ ZIP を作っていません。'}`)) return;
@@ -1015,7 +1069,7 @@ async function renderPastSets() {
       if (st.set && st.set.id === s.id) newSet();
       renderSetPanel();
     };
-    bt.append(bv, bz, br, bd); d.appendChild(bt); box.appendChild(d);
+    bt.append(bv, bz, br, bo, bd); d.appendChild(bt); box.appendChild(d);
   }
 }
 function deviceInfo() {
@@ -1149,7 +1203,7 @@ async function resumeSet(s, shots) {
   busy('組を読み込み中');
   try {
     shots.sort((a, b) => a.meta.index - b.meta.index);
-    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, shots: [] };
+    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, scene: s.scene || { sceneId: s.id }, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, shots: [] };
     for (const x of shots) {
       const bmp = await createImageBitmap(x.blob);
       const mid = document.createElement('canvas'); mid.width = s.AW * 2.25; mid.height = s.AH * 2.25;
@@ -1172,6 +1226,7 @@ async function resumeSet(s, shots) {
 // 同じ倍率を何回か撮ったときは、倍率ごとにどれを並べるか選べる（v1, v2, …）
 const vw = { shots: [], all: [], groups: {}, pick: {}, ref: null, set: null, cache: new Map(), pos: 0, showRef: false, token: 0 };
 const vcv = $('vCanvas');
+$('btnReuse').onclick = () => st.set && startReuse(setRecord(), st.set.shots);
 $('btnView').onclick = () => st.set && openViewer(setRecord(), st.set.shots);
 async function openViewer(setRec, shots) {
   closeViewer();

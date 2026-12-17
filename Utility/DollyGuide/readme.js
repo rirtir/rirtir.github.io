@@ -107,6 +107,8 @@ const README_MD = `# DollyGuide の撮影データ（schemaVersion 2）
 | \`annotation.selfRating\` | good / unsure / bad（撮影者の自己評価） |
 | \`annotation.distanceMeasured_m\` | メジャーで測った基準の距離 |
 | \`device\` | 機種（撮影者が入力）、iOS のバージョン（userAgent から）、ブラウザ、アプリのバージョン |
+| \`set.scene.sceneId\` | シーンの ID。同じ基準写真から被写体ごとに作った組は同じ値（最初の組の ID） |
+| \`set.scene.refSourceSetId\` | 基準写真を借りた元の組（最初の組では無い）。基準写真の \`refReusedFrom\` にも元の組・ファイル名が入る。画像は同じで被写体の枠だけ違う |
 | \`set.refTapNorm\`, \`set.refBoxNorm\` | 基準写真でタップした点と被写体の枠（正規化） |
 
 未入力の欄は null か、欄が無い。

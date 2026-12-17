@@ -98,3 +98,4 @@ td, th { border-bottom:1px solid #333; padding:4px; text-align:left; }
 .takeRow .k { color:#9cf; font-size:12px; font-weight:bold; }
 .takeRow button { padding:3px 9px; font-size:13px; }
 .takeRow button.on { background:#fc4; color:#000; border-color:#fc4; }
+.acc { color:var(--acc); }
