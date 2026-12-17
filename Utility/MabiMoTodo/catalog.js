@@ -387,7 +387,11 @@ function materialLine(m, q) {
   src.slice(0, 3).forEach(it => {
     const s = el("span", "wSrc");
     s.append(npcAvatar(it.n, 22), document.createTextNode(`${it.n} `));
-    s.append(el("span", "wCost", it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c}×${fmtN(it.cq)}`));
+    const wc = el("span", "wCost");
+    const gi = it.c === "ゴールド" && itemIcon("ゴールド");
+    if (gi) wc.append(gi);
+    wc.append(document.createTextNode(it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c}×${fmtN(it.cq)}`));
+    s.append(wc);
     s.onclick = () => openItem(m, "get");
     where.append(s);
   });

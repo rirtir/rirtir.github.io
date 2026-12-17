@@ -46,7 +46,7 @@ const ICON_VER = "20261217c";
 function itemIcon(g) {
   const src = (typeof ITEM_ICONS !== "undefined") && (ITEM_ICONS[g] || (/スクロール/.test(g) ? ITEM_ICONS["スクロール"] : null));
   if (!src) return null;
-  const im = el("img", "itemIcon");
+  const im = el("img", "itemIcon" + (g === "ゴールド" ? " gold" : ""));
   im.src = src + "?v=" + ICON_VER; im.alt = ""; im.loading = "lazy";
   return im;
 }
@@ -97,7 +97,7 @@ function chip(name, n) {
 function bigItem(name, n, cls) {
   const s = el("span", "fItem" + (cls ? " " + cls : ""));
   const ic = itemIcon(name);
-  if (ic) s.append(ic); else if (name !== "ゴールド") s.append(el("span", "itemIcon noIcon"));
+  s.append(ic || el("span", "itemIcon noIcon"));
   s.append(document.createTextNode(name === "ゴールド" ? `${fmtN(n)}G` : `${name} ×${fmtN(n)}`));
   if (name !== "ゴールド") {
     s.classList.add("link");
@@ -222,11 +222,15 @@ function itemRow(it, edit, ss, showAv) {
     const av = npcAvatar(it.n);
     wrap.append(av);
   } else wrap.append(el("div", "avatarSpace"));
-  const txt = el("div");
+  // 品のアイコンは顔と同じ大きさで横に並べ、名前と値段はその右にまとめる
+  const big = itemIcon(it.g) || el("span", "itemIcon noIcon");
+  big.classList.add("rowIcon", "findLink");
+  big.title = `${it.g}の使い道・手に入れ方`;
+  big.onclick = e => { e.stopPropagation(); openItem(it.g, useCount(it.g) ? "use" : "get"); };
+  wrap.append(big);
+  const txt = el("div", "itxt");
   const t1 = el("div", "tName");
   const gl = el("span", "findLink");
-  const ic = itemIcon(it.g);
-  if (ic) gl.append(ic);
   gl.append(document.createTextNode(it.g));
   gl.title = `${it.g}の使い道・手に入れ方`;
   gl.onclick = e => { e.stopPropagation(); openItem(it.g, useCount(it.g) ? "use" : "get"); };
@@ -237,7 +241,7 @@ function itemRow(it, edit, ss, showAv) {
   const meta = el("div", "meta");
   if (it.c) {
     const cs = el("span", "cost", "← ");
-    const ci = it.c !== "ゴールド" && itemIcon(it.c);
+    const ci = itemIcon(it.c);
     if (ci) cs.append(ci);
     cs.append(document.createTextNode(it.c === "ゴールド" ? `${fmtN(it.cq)}G` : `${it.c} ×${it.cq}`));
     if (it.c !== "ゴールド") {

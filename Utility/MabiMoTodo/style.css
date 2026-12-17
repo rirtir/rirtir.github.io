@@ -114,7 +114,7 @@ tr.hiddenRow{opacity:.35}
 .seg{display:flex;border:1px solid #2f6fd0;border-radius:8px;overflow:hidden}
 .seg button{flex:none;padding:6px 12px;font-size:13px;border-radius:0;background:#fff;color:#2f6fd0}
 .seg button.on{background:#2f6fd0;color:#fff;font-weight:bold}
-.itemLine>div:nth-child(2){flex:1}
+.itemLine>.itxt{flex:1;min-width:0}
 button.pin{flex:none;width:32px;height:32px;padding:0;font-size:20px;line-height:1;background:none;color:#c3c8d0;border-radius:50%}
 button.pin.on{color:#f2a91c}
 button.pin:hover{background:#f3f5f8}
@@ -299,3 +299,10 @@ button.chip.pinChip.on{background:#f2a91c;border-color:#f2a91c;color:#fff}
 .pinQtyBox{display:inline-flex;align-items:center;gap:4px;margin-left:auto}
 .pinQtyBox button{width:30px;padding:3px 0}
 .pinQty{width:4.5em;text-align:right;padding:3px 4px}
+
+/* 街めぐりの行：品のアイコンを顔と同じ大きさに */
+.itemLine .rowIcon{width:38px;height:38px;margin:0;flex:none;border-radius:8px;display:inline-block}
+.itemLine .noIcon.rowIcon{background:#dde3ee}
+/* ゴールドは丸い金貨（周りは透明）なので地の色を敷かない */
+.itemIcon.gold{background:none}
+.wCost .itemIcon{width:14px;height:14px;margin:0 1px 0 0;vertical-align:-2px}
