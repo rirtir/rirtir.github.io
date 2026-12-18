@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v10';
+const VERSION = 'DollyGuide v11';
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -144,7 +144,7 @@ function resetSmooth() { for (const k in smo) delete smo[k]; }
 const wrap180 = a => ((a + 540) % 360) - 180;
 
 // ---------- Worker ----------
-const worker = new Worker('./worker.js?v=3');
+const worker = new Worker('./worker.js?v=4');
 let wid = 0; const wcb = new Map();
 worker.onmessage = e => { const f = wcb.get(e.data.id); if (f) { wcb.delete(e.data.id); f(e.data.out); } };
 worker.onerror = e => logErr('worker', e.message);
@@ -400,7 +400,7 @@ function loop() {
     lastAna = now; st.busy = true;
     const r = srcRect();
     const g = grayFrom(video, r.sx, r.sy, r.sw, r.sh);
-    work('frame', { gray: g.buffer, w: st.AW, h: st.AH }, [g.buffer]).then(res => {
+    work('frame', { gray: g.buffer, w: st.AW, h: st.AH, crop: subjCrop() }, [g.buffer]).then(res => {
       st.busy = false; frameCount++;
       if (res.error) { logErr('frame', res.error); return; }
       st.lastRes = res; st.last = interpret(res); feedSmoothed(st.last);
@@ -408,6 +408,20 @@ function loop() {
   }
   if (now - lastDraw > 66) { lastDraw = now; updateSmoothed(); drawOverlay(); renderMetrics(); }
 }
+
+// 被写体がありそうな範囲（解析画像の座標）：直前に見つかった位置、なければ基準の枠の位置（目標の位置）。
+// 基準の枠の 2.5 倍。この中に特徴点を集めて対応づける
+function subjCrop() {
+  if (!st.ref) return null;
+  const rb = st.ref.box, L = st.last && st.last.subject;
+  let c = boxC(rb), sc = 1;
+  if (L && L.found && L.corners) { c = boxC(bboxOf(L.corners)); sc = Math.max(.5, Math.min(2, L.scale || 1)); }
+  const hw = Math.max(60, (rb[2] - rb[0]) * 1.25 * sc), hh = Math.max(60, (rb[3] - rb[1]) * 1.25 * sc);
+  return [Math.max(0, c[0] - hw), Math.max(0, c[1] - hh), Math.min(st.AW, c[0] + hw), Math.min(st.AH, c[1] + hh)];
+}
+// 対応の採否：内点が少ないか、対応点のうち内点の割合が低いものは偶然の当てはまりとして使わない
+const MATCH_MIN_INLIERS = 12, MATCH_MIN_RATIO = 0.35, TEMPLATE_MIN_INLIERS = 15;
+const goodMatch = X => !!(X && X.ok && X.inliers >= MATCH_MIN_INLIERS && X.inliers / Math.max(1, X.nMatch) >= MATCH_MIN_RATIO);
 
 // 被写体のずれ（画面上で動かすべき量 mx,my）から、カメラの向きの差で説明できる分を引くと平行移動の分が残る。
 // 返り値はカメラを動かすべき量（正：右・下）。dEst（被写体までの距離）があれば m、無ければ距離に対する比
@@ -426,9 +440,10 @@ function interpret(res) {
   // 基準と直接の対応が十分に取れればそれを使い、取れなければ焦点距離の近い撮影済み画像を経由する
   let S = res.subject, base = st.tmpl ? st.tmpl.refToShot : null, method = st.tmpl && st.tmpl.shotId === ref.id ? 'direct' : 'chain';
   const SR = res.subjectRef;
-  if (SR && SR.ok && SR.inliers >= 15 && (!S || !S.ok || SR.inliers >= S.inliers * 0.5)) { S = SR; base = IDM; method = 'direct'; }
-  R.subject = { found: !!(S && S.ok && base), method, inliers: S ? S.inliers : 0, matches: S ? S.nMatch : 0 };
-  if (SR) R.subject.directToRef = { ok: !!SR.ok, inliers: SR.inliers, scale: r2(SR.s, 4) };
+  if (goodMatch(SR) && SR.inliers >= 15 && (!goodMatch(S) || SR.inliers >= S.inliers * 0.5)) { S = SR; base = IDM; method = 'direct'; }
+  R.subject = { found: !!(goodMatch(S) && base), method, inliers: S ? S.inliers : 0, matches: S ? S.nMatch : 0, via: S ? S.via : null };
+  if (S && S.ok && !goodMatch(S)) R.subject.rejected = { scale: r2(S.s, 4), rotationDeg: r2(S.theta, 2), reason: `内点 ${S.inliers}/${S.nMatch} が少ない（${MATCH_MIN_INLIERS} 点以上かつ ${MATCH_MIN_RATIO * 100}% 以上で採用）` };
+  if (SR) R.subject.directToRef = { ok: goodMatch(SR), inliers: SR.inliers, matches: SR.nMatch, scale: r2(SR.s, 4), via: SR.via };
   let dEst = null;
   if (st.tmpl) R.subject.templateShotId = method === 'direct' ? ref.id : st.tmpl.shotId;
   if (R.subject.found) {
@@ -820,7 +835,8 @@ async function updateTemplate() {
   st.tmpl = null;
   if (!st.set || !st.ref || !st.lens) return;
   const rc = rOf(st.lens);
-  const cands = st.set.shots.filter(x => x.mid && x.meta.subject && x.meta.subject.found && r2sOf(x.meta.subject));
+  // 弱い対応で撮った写真を経由すると誤りが次のレンズへ引き継がれるので、内点が十分なものだけ
+  const cands = st.set.shots.filter(x => x.mid && x.meta.subject && x.meta.subject.found && r2sOf(x.meta.subject) && (x.meta.isRef || (x.meta.subject.inliers || 0) >= TEMPLATE_MIN_INLIERS));
   cands.sort((a, b) => Math.abs(Math.log(rOf(a.meta.lens) / rc)) - Math.abs(Math.log(rOf(b.meta.lens) / rc)) || b.meta.index - a.meta.index);
   const pick = cands[0]; if (!pick) return;
   const refToShot = r2sOf(pick.meta.subject);
@@ -922,7 +938,7 @@ async function shootShot() {
   busy('処理中');
   const g = grayFrom(cap.canvas, 0, 0, cap.canvas.width, cap.canvas.height);
   const gMain = g.slice();
-  const res = await work('frame', { gray: g.buffer, w: st.AW, h: st.AH }, [g.buffer]);
+  const res = await work('frame', { gray: g.buffer, w: st.AW, h: st.AH, crop: subjCrop() }, [g.buffer]);
   const fmt = optFmt();
   const blob = await toBlob(cap.canvas, fmt);
   const mid = makeMid(cap.canvas);

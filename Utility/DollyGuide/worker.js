@@ -114,11 +114,14 @@ function extract(gray, w, h, opts = {}) {
     if (l > 0) { const d = downsample(gray, w, h, scale); img = d.img; lw = d.w; lh = d.h; }
     if (lw < 2 * BORDER + 8 || lh < 2 * BORDER + 8) break;
     const budget = Math.max(10, Math.round(N * (f2 ** l) / wsum));
-    let kps = fastDetect(img, lw, lh, 18);
-    if (kps.length < budget * 1.5) kps = fastDetect(img, lw, lh, 9);
-    kps = kps.filter(k => ok((k.i % lw) * scale, Math.floor(k.i / lw) * scale));
-    // 格子で散らす
-    const CS = 24, gw = Math.ceil(lw / CS), cells = new Map(), cap = Math.max(2, Math.ceil(budget / Math.max(1, gw * Math.ceil(lh / CS)) * 3));
+    // 範囲（include / exclude）で絞ってから数える。画面全体で数えると、範囲の中の弱い角（暗い被写体）が拾われない
+    const inRange = k => ok((k.i % lw) * scale, Math.floor(k.i / lw) * scale);
+    let kps = fastDetect(img, lw, lh, 18).filter(inRange);
+    if (kps.length < budget * 1.5) kps = fastDetect(img, lw, lh, 9).filter(inRange);
+    // 格子で散らす（1マスの上限は範囲の広さで決める）
+    const CS = 24, gw = Math.ceil(lw / CS);
+    const areaCells = inc ? Math.max(1, Math.ceil((Math.min(inc[2], w) - Math.max(inc[0], 0)) / scale / CS) * Math.ceil((Math.min(inc[3], h) - Math.max(inc[1], 0)) / scale / CS)) : gw * Math.ceil(lh / CS);
+    const cells = new Map(), cap = Math.max(2, Math.ceil(budget / areaCells * 3));
     kps.sort((a, b) => b.s - a.s);
     const picked = [];
     for (const k of kps) {
@@ -261,9 +264,20 @@ self.onmessage = e => {
       const g = new Uint8Array(gray);
       const cur = extract(g, w, h, { n: 900 });
       out.nFeat = cur.n;
+      // 被写体がありそうな範囲（crop）に特徴点を集めたものでも対応づけ、内点の多いほうを使う。
+      // 小さい被写体は画面全体の特徴点の中ではわずかしか取れないため
+      const curS = e.data.crop ? extract(g, w, h, { n: 900, include: e.data.crop }) : null;
+      const thr = Math.max(3, w / 120);
+      const best = T => {
+        const a = solve(T, cur, thr); a.via = 'full';
+        if (!curS || curS.n < 8) return a;
+        const c = solve(T, curS, thr); c.via = 'crop';
+        return (c.inliers || 0) >= (a.inliers || 0) ? c : a;
+      };
+      if (curS) out.nFeatCrop = curS.n;
       let subjBox = REFBOX;
       if (REF) {
-        out.subject = solve(REF, cur, Math.max(3, w / 120));
+        out.subject = best(REF);
         if (out.subject.ok) {
           const c = [[REFBOX[0], REFBOX[1]], [REFBOX[2], REFBOX[1]], [REFBOX[2], REFBOX[3]], [REFBOX[0], REFBOX[3]]].map(p => applyM(out.subject, p[0], p[1]));
           out.subject.corners = c;
@@ -271,7 +285,7 @@ self.onmessage = e => {
           subjBox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
         }
       }
-      if (REF0) out.subjectRef = solve(REF0, cur, Math.max(3, w / 120));
+      if (REF0) out.subjectRef = best(REF0);
       if (BG) {
         // 現フレームの被写体付近を除外して遠景だけで対応づける
         const ex = subjBox ? expand(subjBox, 1.2) : null;
