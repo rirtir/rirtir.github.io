@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v12';   // 変えたら version.json と index.html の ?v= も合わせる
+const VERSION = 'DollyGuide v13';   // 変えたら version.json と index.html の ?v= も合わせる
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -1541,3 +1541,5 @@ async function checkVersion() {
 }
 checkVersion();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
+// 古い版が残らないよう、ページとスクリプトを毎回サーバーに確かめる（sw.js）
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => logErr('sw', e));
