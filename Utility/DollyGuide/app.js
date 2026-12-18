@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v9';
+const VERSION = 'DollyGuide v10';
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -109,7 +109,27 @@ function poseDiff() {
   const p = camPose(), b = st.ref && st.ref.sensors && st.ref.sensors.pose;
   if (!p) return null;
   if (!b) return { yaw: null, pitch: p.pitch, roll: p.roll, absolute: true };
-  return { yaw: st.ref.sensors.session === SESSION ? wrap180(p.yaw - b.yaw) : null, pitch: p.pitch - b.pitch, roll: wrap180(p.roll - b.roll) };
+  // 左右（yaw）は重力で決まらず、ジャイロの積算なので時間とともにずれる。上下・傾きは重力で決まるのでずれない。
+  // 別の組の基準写真を借りたとき（撮ってから時間が経っている）は、合わせ直すまで左右を出さない
+  const a = st.set && st.set.yawAnchor;
+  let yaw = null, yawSource = 'none';
+  if (a && a.session === SESSION) { yaw = wrap180(p.yaw - b.yaw - a.offset); yawSource = 'anchor'; }
+  else if (st.ref.sensors.session === SESSION && !refReused()) { yaw = wrap180(p.yaw - b.yaw); yawSource = 'sensor'; }
+  return { yaw, yawSource, pitch: p.pitch - b.pitch, roll: wrap180(p.roll - b.roll) };
+}
+const refReused = () => !!(st.set && st.set.scene && st.set.scene.refSourceSetId);
+// 基準の位置・向きに戻って（全体の重ね表示が基準と合った状態で）押すと、今の左右の向きを基準と同じとみなす
+async function anchorYaw() {
+  const p = camPose(), b = st.ref && st.ref.sensors && st.ref.sensors.pose;
+  if (!st.set || !p || !b) { toast('センサーか基準が無いので合わせられません'); return; }
+  if (!confirm('基準を撮った位置に立ち、重ねを「全体」にして、遠くの景色が基準とぴったり重なる向きで押してください。\nいまの左右の向きを基準と同じとみなします。')) return;
+  st.set.yawAnchor = { offset: r2(wrap180(p.yaw - b.yaw), 3), session: SESSION, at: new Date().toISOString(), method: 'manual' };
+  delete smo.yaw;
+  try {
+    const rec = await idb('sets', 'readonly', x => x.get(st.set.id));
+    if (rec) { rec.yawAnchor = st.set.yawAnchor; await idbPut('sets', rec); }
+  } catch (e) { logErr('anchorYaw', e); }
+  toast(`左右の向きを合わせ直しました（ずれ ${st.set.yawAnchor.offset.toFixed(1)}° を補正）`, 3000);
 }
 // 表示用のならし（指数移動平均）
 const smo = {};
@@ -453,7 +473,9 @@ function interpret(res) {
   if (rp && ref.sensors && ref.sensors.roll != null) R.tilt = { rollDiff: r2(rp.roll - ref.sensors.roll, 2), pitchDiff: r2(rp.pitch - ref.sensors.pitch, 2), note: '重力から' };
   const pd = poseDiff();
   if (pd && !pd.absolute) {
-    R.pose = { yawDiff: r2(pd.yaw, 3), pitchDiff: r2(pd.pitch, 3), rollDiff: r2(pd.roll, 3), yawValid: pd.yaw != null, note: '基準との向きの差（deviceorientation）。yaw 右・pitch 上・roll 時計回りが正' };
+    R.pose = { yawDiff: r2(pd.yaw, 3), pitchDiff: r2(pd.pitch, 3), rollDiff: r2(pd.roll, 3), yawValid: pd.yaw != null, yawSource: pd.yawSource,
+      yawAnchor: pd.yawSource === 'anchor' ? st.set.yawAnchor : null,
+      note: '基準との向きの差（deviceorientation）。yaw 右・pitch 上・roll 時計回りが正。yaw はジャイロの積算で時間とともにずれる。yawSource: sensor=そのまま / anchor=撮影者が基準の向きに合わせ直した値で補正 / none=不明' };
     if (R.subject.found) {
       const t = translationFrom(R.subject.moveOnScreen[0], R.subject.moveOnScreen[1], pd.yaw, pd.pitch, rCur, dEst);
       if (t) R.translation = { fromSensors: t };
@@ -511,7 +533,7 @@ function renderMetrics(force) {
   const y = smoothed('yaw'), p = smoothed('pitch'), r = smoothed('roll');
   if (p != null) {
     const parts = [];
-    parts.push(y == null ? '左右 不明' : `${y > 0 ? '←' : '→'}${Math.abs(y).toFixed(1)}°`);
+    parts.push(y == null ? (refReused() && !(st.set.yawAnchor && st.set.yawAnchor.session === SESSION) ? '左右 要合わせ直し' : '左右 不明') : `${y > 0 ? '←' : '→'}${Math.abs(y).toFixed(1)}°`);
     parts.push(`${p > 0 ? '↓' : '↑'}${Math.abs(p).toFixed(1)}°`);
     parts.push(`${r > 0 ? '⟲' : '⟳'}${Math.abs(r).toFixed(1)}°`);
     setM('mTilt', parts.join(' '), grade(Math.max(Math.abs(y ?? 0), Math.abs(p), Math.abs(r)), TH.tilt));
@@ -783,7 +805,8 @@ $('btnConfirm').onclick = async () => {
     await idbPut('sets', setRecord());
     st.phase = 'guide';
     await updateBg(); await updateTemplate();
-    toast(`基準を登録しました（特徴点 ${st.ref.nFeat}）。${st.ref.nFeat < 40 ? '\n特徴点が少ないので、模様のある被写体か大きめの枠にしてください。' : ''}`, 4000);
+    if (p.reuse) { $('onionMode').value = 'full'; toast('基準を登録しました。\n左右の向きは時間が経つとずれるため、基準を撮った位置で全体を重ねて合わせ、「向き合わせ」を押してください', 6000); }
+    else toast(`基準を登録しました（特徴点 ${st.ref.nFeat}）。${st.ref.nFeat < 40 ? '\n特徴点が少ないので、模様のある被写体か大きめの枠にしてください。' : ''}`, 4000);
   } catch (e) { toast(logErr('confirm', e), 5000); }
   busy(); updateShutter(); renderLensBar();
 };
@@ -970,7 +993,7 @@ async function extraCrop(shot, gMain, box, ms) {
 // ---------- 組 ----------
 function setRecord() {
   const s = st.set;
-  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, scene: s.scene || { sceneId: s.id }, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
+  return { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, scene: s.scene || { sceneId: s.id }, yawAnchor: s.yawAnchor || null, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, calib: st.calib, app: VERSION, userAgent: navigator.userAgent };
 }
 async function addShot(shot) {
   st.set.shots.push(shot);
@@ -1203,7 +1226,7 @@ async function resumeSet(s, shots) {
   busy('組を読み込み中');
   try {
     shots.sort((a, b) => a.meta.index - b.meta.index);
-    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, scene: s.scene || { sceneId: s.id }, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, shots: [] };
+    st.set = { id: s.id, created: s.created, refLens: s.refLens, refBox: s.refBox, refTap: s.refTap, refDist: s.refDist, refDistSource: s.refDistSource, annotation: s.annotation || {}, scene: s.scene || { sceneId: s.id }, yawAnchor: s.yawAnchor || null, refShotId: s.refShotId, AW: s.AW, AH: s.AH, exportedAt: s.exportedAt, exportedShots: s.exportedShots, selection: s.selection, selectionAt: s.selectionAt, shots: [] };
     for (const x of shots) {
       const bmp = await createImageBitmap(x.blob);
       const mid = document.createElement('canvas'); mid.width = s.AW * 2.25; mid.height = s.AH * 2.25;
@@ -1226,6 +1249,7 @@ async function resumeSet(s, shots) {
 // 同じ倍率を何回か撮ったときは、倍率ごとにどれを並べるか選べる（v1, v2, …）
 const vw = { shots: [], all: [], groups: {}, pick: {}, ref: null, set: null, cache: new Map(), pos: 0, showRef: false, token: 0 };
 const vcv = $('vCanvas');
+$('btnYaw').onclick = anchorYaw;
 $('btnReuse').onclick = () => st.set && startReuse(setRecord(), st.set.shots);
 $('btnView').onclick = () => st.set && openViewer(setRecord(), st.set.shots);
 async function openViewer(setRec, shots) {

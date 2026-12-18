@@ -88,7 +88,7 @@ const README_MD = `# DollyGuide の撮影データ（schemaVersion 2）
 | \`burst\` | 連写の各フレームのシャープネスと回転速度。score = sharp / (1 + (gyro/10)²) が最大の1枚を保存 |
 | \`sharpness.subject256\` | 被写体の枠を長辺 256px に縮めたラプラシアン分散 |
 | \`sensors\` | 撮影したフレームの時点のモーションセンサーの値。\`pose\` は端末の向き（度）、\`session\` が同じ写真どうしなら yaw も比べられる |
-| \`pose\` | 基準との向きの差（度）。yawDiff は session が違うと null |
+| \`pose\` | 基準との向きの差（度）。pitch と roll は重力で決まるのでずれない。yaw（左右）はジャイロの積算で、時間とともにずれる。\`yawSource\`：sensor=そのまま / anchor=撮影者が基準の位置で全体を重ねて合わせ直した値で補正（\`yawAnchor.offset\` を引いている）/ none=不明（session が違う、または別の組の基準写真を借りて合わせ直していない） |
 | \`tilt\` | 重力から求めた傾き |
 | \`translation.fromSensors\` | 被写体のずれから向きの差の分を引いた、カメラの平行移動の推定（正：右・下。m は推定距離があるとき） |
 | \`background\` | 遠景の特徴点による向き・横ずれの推定（遠景が無いと available=false） |
