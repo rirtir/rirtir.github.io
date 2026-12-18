@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000">
 <title>ドリーズーム撮影ガイド</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=8">
+<link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
 <div id="app">
@@ -57,7 +57,7 @@
 
 <!-- 準備パネル -->
 <div id="menuPanel" class="panel" hidden>
-  <div class="panelHead"><b>準備・設定</b><button class="close" data-close="menuPanel">閉じる</button></div>
+  <div class="panelHead"><b>準備・設定 <span class="verTag note"></span></b><button class="close" data-close="menuPanel">閉じる</button></div>
   <section>
     <h3>使うレンズと距離の目安</h3>
     <div id="lensCheck" class="row"></div>
@@ -142,7 +142,7 @@
 </div>
 
 <div id="startPanel" class="panel">
-  <div class="panelHead"><b>ドリーズーム撮影ガイド</b></div>
+  <div class="panelHead"><b>ドリーズーム撮影ガイド</b><span class="verTag note"></span></div>
   <section>
     <p>同じ被写体を 0.5x / 1x / 2x / 4x で、画面上の位置と大きさが同じになるように距離だけ変えて撮るためのガイドです。基準画像とのずれを測って、画像と一緒に記録します。</p>
     <ol class="note">
@@ -154,12 +154,13 @@
     <p class="note">0.5x → 1x → 2x → 4x の順に撮ると、隣のレンズの画像を使って遠景のずれ（向き・横ずれ）を判定しやすくなります。画像はこの端末の中だけに保存され、どこにも送りません。</p>
     <button id="btnStart" class="primary wide">カメラとモーションセンサーを許可して開始</button>
     <div id="startMsg" class="note"></div>
+    <div id="verMsg" class="note"></div>
   </section>
 </div>
 
 <div id="toast"></div>
 <script src="./zip.js?v=1"></script>
 <script src="./readme.js?v=4"></script>
-<script src="./app.js?v=11"></script>
+<script src="./app.js?v=12"></script>
 </body>
 </html>

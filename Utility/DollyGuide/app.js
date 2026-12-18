@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v11';
+const VERSION = 'DollyGuide v12';   // 変えたら version.json と index.html の ?v= も合わせる
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -1523,3 +1523,21 @@ requestAnimationFrame(loop);
 
 $('optSquare').checked = localStorage.getItem('dollyguide.square') !== '0';
 $('optSquare').onchange = e => localStorage.setItem('dollyguide.square', e.target.checked ? '1' : '0');
+
+// ---------- 版の表示と、新しい版の確認 ----------
+// 表示している版（このファイル）と、サーバーの version.json（キャッシュを使わずに取る）を比べる
+document.querySelectorAll('.verTag').forEach(e => { e.textContent = VERSION.replace('DollyGuide ', ''); });
+async function checkVersion() {
+  const msg = $('verMsg');
+  try {
+    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+    const latest = (await r.json()).version;
+    if (latest && latest !== VERSION) {
+      msg.innerHTML = `<span class="warn">いま開いているのは ${VERSION.replace('DollyGuide ', '')}、最新は ${latest.replace('DollyGuide ', '')} です。</span> <button id="btnReload">最新にする</button>`;
+      $('btnReload').onclick = () => { location.replace(location.pathname + '?r=' + Date.now()); };
+      toast(`新しい版（${latest.replace('DollyGuide ', '')}）があります。開始画面の「最新にする」で読み込み直せます`, 5000);
+    } else msg.innerHTML = `<span class="ok">${VERSION.replace('DollyGuide ', '')}（最新）</span>`;
+  } catch (e) { msg.textContent = `${VERSION.replace('DollyGuide ', '')}（最新か確かめられませんでした）`; }
+}
+checkVersion();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
