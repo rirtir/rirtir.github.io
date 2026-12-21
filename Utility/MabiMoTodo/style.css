@@ -363,3 +363,10 @@ td.lvGoal small.lvGoalTr{display:none}
 }
 .lvGoalSeg button{flex:none;width:auto;white-space:nowrap;padding:3px 10px;font-size:12px;border-radius:12px;border:1px solid #c9d3e3;background:#fff;color:#2f6fd0}
 .lvGoalSeg button.on{background:#2f6fd0;border-color:#2f6fd0;color:#fff;font-weight:bold}
+details.lvCalc{background:#fff;border:1px solid #dde3ee;border-radius:10px;padding:8px 14px;margin:8px 0}
+details.lvCalc summary{cursor:pointer;color:#7a5aa8;font-weight:bold;font-size:14px}
+.lvCalcRow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:8px;font-size:14px}
+.lvCalcRow input{width:58px;padding:4px;text-align:center;border:1px solid #d6dbe4;border-radius:6px;font-size:14px}
+.lvCalcRow input[title="手持ちの痕跡"]{width:96px}
+.lvCalcOut b{color:#7a5aa8;font-size:16px}
+.lvCalcOut small{color:#888;margin-left:4px}
