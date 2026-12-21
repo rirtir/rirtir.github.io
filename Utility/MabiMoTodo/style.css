@@ -306,3 +306,39 @@ button.chip.pinChip.on{background:#f2a91c;border-color:#f2a91c;color:#fff}
 /* ゴールドは丸い金貨（周りは透明）なので地の色を敷かない */
 .itemIcon.gold{background:none}
 .wCost .itemIcon{width:14px;height:14px;margin:0 1px 0 0;vertical-align:-2px}
+
+/* クラスLv */
+.lvSum{background:#fff;border:1px solid #dde3ee;border-radius:10px;padding:12px 14px;margin:8px 0}
+.lvTotal{display:flex;align-items:baseline;gap:6px}
+.lvTotal b{font-size:30px;line-height:1}
+.lvLab{font-size:13px;color:#555}
+.lvCap{font-size:13px;color:#999}
+.lvNext{margin-top:4px;font-size:14px}
+.lvNext b{color:#d0602f}
+.lvHint{font-size:12px;color:#888;margin-top:2px}
+.lvBar{position:relative;height:10px;background:#eef1f6;border-radius:5px;margin:12px 0 6px}
+.lvFill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#5aa0f0,#2f6fd0);border-radius:5px}
+.lvTick{position:absolute;top:-3px;width:2px;height:16px;margin-left:-1px;background:#b9c2d0}
+.lvTick.got{background:#e0a020}
+.lvTitles{display:flex;flex-wrap:wrap;gap:4px 6px}
+.lvTitle{font-size:12px;padding:2px 8px;border-radius:10px;background:#f2f4f8;color:#888}
+.lvTitle.got{background:#fff3d6;color:#8a5a00}
+.lvWrap{overflow-x:auto;background:#fff;border:1px solid #dde3ee;border-radius:10px}
+.lvTable{border-collapse:collapse;width:100%;font-size:13px}
+.lvTable th,.lvTable td{padding:3px 4px;border-bottom:1px solid #f0f2f6;text-align:center}
+.lvTable th.lvCls{text-align:left;font-weight:normal;white-space:nowrap;padding-left:10px}
+.lvTable th.lvChar{font-size:12px;color:#555;font-weight:normal;white-space:nowrap}
+.lvTable tr.lvGroup th{text-align:left;background:#f6f8fb;font-size:12px;color:#2f6fd0;padding:4px 10px}
+.lvTable tr.lvGroup td{background:#f6f8fb;font-size:11px;color:#777;white-space:nowrap}
+.lvCell input{width:44px;box-sizing:border-box;padding:4px 2px;text-align:center;border:1px solid #d6dbe4;border-radius:6px;font-size:14px;background:#fff;-moz-appearance:textfield}
+.lvCell input::-webkit-inner-spin-button,.lvCell input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.lvCell.top input{background:#fff3d6;border-color:#e0a020;font-weight:bold}
+td.lvMax{font-weight:bold;width:44px;color:#333}
+td.lvMax.cap{color:#d0602f}
+@media (max-width:520px){
+  .lvTable th,.lvTable td{padding:3px 1px}
+  .lvCell input{width:31px;font-size:13px;padding:4px 0}
+  .lvTable th.lvCls{padding-left:6px;font-size:11px;position:sticky;left:0;background:#fff;z-index:1}
+  .lvTable th.lvChar{font-size:10px}
+  td.lvMax{width:30px;font-size:12px}
+}

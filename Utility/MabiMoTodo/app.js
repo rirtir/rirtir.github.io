@@ -79,6 +79,10 @@ function upgrade(s) {
       if (d.step) t.step = d.step;
     }
   }
+  // イベントの情報は更新が追いつかないのでやめた（自分で足したイベントの項目も一緒に消す）
+  s.tasks = s.tasks.filter(t => t.section !== "event");
+  s.sections = s.sections.filter(x => x.id !== "event");
+  s.classLv ||= {};
   delete s.faces;   // 顔を自分で登録する機能はやめた（作者が集めた顔を使う）
   s.todoPins ||= {};
   return s;
@@ -139,9 +143,11 @@ function render() {
   root.hidden = tab !== "todo";
   $("#shopView").hidden = tab !== "shop";
   $("#itemView").hidden = tab !== "items";
-  $("#toolbar").style.display = tab === "items" ? "none" : "";
+  $("#lvView").hidden = tab !== "lv";
+  $("#toolbar").style.display = tab === "items" || tab === "lv" ? "none" : "";
   $("#taskAdd").hidden = tab !== "todo";
   if (tab === "items") { $("#editPanel").hidden = true; renderItems(); return; }
+  if (tab === "lv") { $("#editPanel").hidden = true; renderClassLv(); return; }
   if (tab === "shop") { renderShop(); renderEditor(); return; }
 
   const pinOnly = state.todoPinOnly && !edit;
@@ -289,7 +295,7 @@ $("#taskForm").onsubmit = e => {
   state.tasks.push({
     id: newId(), name: f.get("name").trim(), section: f.get("section"), reset: f.get("reset"),
     max: Math.max(1, +f.get("max") || 1), scope: f.get("scope"),
-    until: f.get("until") || undefined, note: f.get("note").trim() || undefined, off: [],
+    note: f.get("note").trim() || undefined, off: [],
   });
   e.target.reset();
   save(); render();

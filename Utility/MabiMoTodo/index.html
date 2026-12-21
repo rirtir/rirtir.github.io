@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>マビモバ TODOリスト</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=20261217d">
+<link rel="stylesheet" href="./style.css?v=20261222a">
 </head>
 <body>
 <header>
@@ -16,6 +16,7 @@
     <button data-tab="todo">日課・週課</button>
     <button data-tab="shop">街めぐり</button>
     <button data-tab="items">アイテム</button>
+    <button data-tab="lv">クラスLv</button>
   </nav>
   <div class="toolbar" id="toolbar">
     <label><input type="checkbox" id="hideDone"> 終わった行を隠す</label>
@@ -26,6 +27,7 @@
 <main id="lists"></main>
 <main id="shopView" hidden></main>
 <main id="itemView" hidden></main>
+<main id="lvView" hidden></main>
 <dialog id="itemDialog"></dialog>
 
 <section id="editPanel" hidden>
@@ -56,7 +58,6 @@
         <option value="account">サーバー共通</option>
       </select>
     </label>
-    <label>期限（イベント） <input name="until" type="datetime-local"></label>
     <label class="wide">メモ <input name="note"></label>
     <button type="submit" class="small">追加</button>
   </form>
@@ -72,19 +73,20 @@
 </section>
 
 <footer>
-  <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。街めぐりの一覧は、日本版の攻略サイト（ゆるっとゲーミング、マビノギモバイル攻略ガイド、マビノギモバイル完全攻略Wiki）を元にしています。キャラごと・サーバー共通の区別とデコ素材の一部は、韓国版の情報（ナムウィキ「特別商店」「マイホーム」）も使っています。多くの品は作者のゲーム録画（2026年12月13日）で個数・回数・値段を確かめています。回数や品ぞろえは変わることがあるので、ゲーム内の表示を優先してください。料理のレシピ、品物・料理・材料のアイコンと、バルター・グリニス・エヴァンの顔は作者のゲーム録画から、そのほかのNPCの顔は、ゼナスさんのnote「<a href="https://note.com/zenas1341/n/n5d1b42561a45">【マビモバ】物々交換一覧</a>」のゲーム画面と公式サイトのキャラクター紹介から切り抜いています。本ページは非公式のファンメイドツールです。© NEXON Co., Ltd. &amp; devCAT CO., LTD.</p>
+  <p>内容は 2026年12月7日 時点の公式ガイド・お知らせと攻略サイトから作成しました。街めぐりの一覧は、日本版の攻略サイト（ゆるっとゲーミング、マビノギモバイル攻略ガイド、マビノギモバイル完全攻略Wiki）を元にしています。キャラごと・サーバー共通の区別とデコ素材の一部は、韓国版の情報（ナムウィキ「特別商店」「マイホーム」）も使っています。クラスLvの19クラスと累積Lvの称号の条件は、マビノギモバイル攻略ガイドの「称号一覧」（2026年12月22日に確認）によります。多くの品は作者のゲーム録画（2026年12月13日）で個数・回数・値段を確かめています。回数や品ぞろえは変わることがあるので、ゲーム内の表示を優先してください。料理のレシピ、品物・料理・材料のアイコンと、バルター・グリニス・エヴァンの顔は作者のゲーム録画から、そのほかのNPCの顔は、ゼナスさんのnote「<a href="https://note.com/zenas1341/n/n5d1b42561a45">【マビモバ】物々交換一覧</a>」のゲーム画面と公式サイトのキャラクター紹介から切り抜いています。本ページは非公式のファンメイドツールです。© NEXON Co., Ltd. &amp; devCAT CO., LTD.</p>
   <p>チェックはこの端末のブラウザに保存されます。Googleでログインすると、同じアカウントの端末どうしで同期します（同期されるのはチェック・ピン止め・キャラなどの設定で、画像は含みません）。</p>
 </footer>
 <!-- ?v= はファイルを変えたら上げる（古いキャッシュと新しいHTMLが混ざって止まるのを防ぐ） -->
-<script src="./data.js?v=20261217d"></script>
-<script src="./shops.js?v=20261217d"></script>
-<script src="./faces_data.js?v=20261217d"></script>
-<script src="./items_data.js?v=20261217d"></script>
-<script src="./recipes.js?v=20261217d"></script>
-<script src="./faces.js?v=20261217d"></script>
-<script src="./shop.js?v=20261217d"></script>
-<script src="./catalog.js?v=20261217d"></script>
-<script src="./app.js?v=20261217d"></script>
-<script src="./sync.js?v=20261217d"></script>
+<script src="./data.js?v=20261222a"></script>
+<script src="./shops.js?v=20261222a"></script>
+<script src="./faces_data.js?v=20261222a"></script>
+<script src="./items_data.js?v=20261222a"></script>
+<script src="./recipes.js?v=20261222a"></script>
+<script src="./faces.js?v=20261222a"></script>
+<script src="./shop.js?v=20261222a"></script>
+<script src="./catalog.js?v=20261222a"></script>
+<script src="./classlv.js?v=20261222a"></script>
+<script src="./app.js?v=20261222a"></script>
+<script src="./sync.js?v=20261222a"></script>
 </body>
 </html>

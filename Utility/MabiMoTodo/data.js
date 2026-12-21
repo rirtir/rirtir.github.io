@@ -1,12 +1,10 @@
 // 初期の項目一覧。reset: daily=毎日6:00 / mon=月曜6:00 / wed=水曜6:00 / none=リセットなし
 // step: 1回押すと進む数（10個まとめて開けるものなど）
-// scope: char=キャラごと / account=サーバー共通（イベント進捗はサーバー単位のものが多い）
-// until: イベントの終了日時（日本時間）。過ぎると「終了」に表示
+// scope: char=キャラごと / account=サーバー共通
 const DEFAULT_SECTIONS = [
   { id: "daily", name: "毎日（6:00更新）", reset: "daily" },
   { id: "weekly", name: "毎週（月曜6:00更新）", reset: "mon" },
   { id: "shop", name: "店での購入" },
-  { id: "event", name: "イベント（水曜更新）" },
 ];
 
 const DEFAULT_TASKS = [
@@ -39,17 +37,6 @@ const DEFAULT_TASKS = [
   { section: "shop", name: "モーリー：深淵の化石の交換", reset: "none", note: "マスダンジョン入口" },
   { section: "shop", name: "NPCショップの週間上限品", reset: "mon" },
 
-  // ---- イベント ----
-  { section: "event", name: "補給チケット購入", reset: "daily", scope: "account", until: "2026-12-09T05:59", note: "キャッシュショップ" },
-  { section: "event", name: "特別補給ボックス交換", reset: "wed", scope: "account", until: "2026-12-09T05:59", note: "エヴァン・週替わり" },
-  { section: "event", name: "閃光の主（電撃術師）", reset: "none", scope: "account", until: "2026-12-09T05:59" },
-  { section: "event", name: "勤勉な冒険者の備え：チェックイン", reset: "daily", scope: "account", until: "2026-12-16T05:59" },
-  { section: "event", name: "勤勉な冒険者の備え：ミッション", reset: "none", scope: "account", until: "2026-12-16T05:59" },
-  { section: "event", name: "荒野を切り拓こう", reset: "none", scope: "account", until: "2026-12-16T05:59" },
-  { section: "event", name: "狩り場を支配する者たち", reset: "none", scope: "account", until: "2026-12-16T05:59", note: "フィールドボス討伐数" },
-  { section: "event", name: "緑の畑：畑利用チケット", reset: "mon", max: 8, until: "2026-12-16T05:59", note: "最終回 12/12(土)〜14(月)" },
-  { section: "event", name: "作って、集めて、飾ろう！", reset: "none", scope: "account", until: "2026-12-23T05:59" },
-  { section: "event", name: "幻影の囁き（白サキュ）", reset: "none", scope: "account", until: "2027-01-13T05:59" },
 ];
 
 // 1つのアカウントにメインとサブ5人（同じアカウント名＝「サーバー共通」の項目を共有）
