@@ -339,6 +339,12 @@ td.lvMax.cap{color:#d0602f}
 td.lvGoal b{font-size:13px}
 td.lvGoal small{font-size:10px;color:#d0602f;margin-left:2px}
 td.lvGoal.ok{color:#9bb39b;font-size:12px}
+.lvTable .lvTrace{width:52px;white-space:nowrap;font-size:12px;color:#7a5aa8;text-align:right;padding-right:10px}
+.lvTable tr.lvGroup td.lvTrace{color:#7a5aa8}
+td.lvGoal small.lvGoalTr{display:none}
+.lvTraceSum{margin-top:4px}
+.lvTraceSum b{color:#7a5aa8;font-size:16px}
+.lvTraceSum .lvHint{display:block}
 .lvPlan{margin-top:10px;padding-top:10px;border-top:1px dashed #dde3ee}
 .lvGoalSeg{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .lvGoalSeg .lvLab{margin-right:4px}
@@ -351,6 +357,8 @@ td.lvGoal.ok{color:#9bb39b;font-size:12px}
   .lvTable th.lvChar{font-size:10px}
   td.lvMax{width:30px;font-size:12px}
   .lvTable .lvGoal{width:34px}
+  .lvTable .lvTrace{display:none}
+  td.lvGoal small.lvGoalTr{display:block;color:#7a5aa8;margin:0;line-height:1.1}
   td.lvGoal small{display:block;margin:0;line-height:1}
 }
 .lvGoalSeg button{flex:none;width:auto;white-space:nowrap;padding:3px 10px;font-size:12px;border-radius:12px;border:1px solid #c9d3e3;background:#fff;color:#2f6fd0}

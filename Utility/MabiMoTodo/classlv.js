@@ -16,6 +16,13 @@ const LV_TITLES = [
   [675, "多芸多才", "攻撃力+275・防御力+275"],
   [975, "万能の天才", "攻撃力+275・防御力+275・最大HP+800"],
 ];
+// Lv1 から各Lvに上がるまでに要る精霊の痕跡（累計。1個＝クラス経験値2万）。添字がLv（0番は使わない）
+// 韓国版の経験値表（mabinogi.begchi.com、日本版の攻略記事でも同じ数）から
+const TRACE_CUM = [0,0,1,2,3,4,6,8,10,13,16,19,22,25,29,32,35,39,42,46,50,57,64,72,79,88,96,105,114,123,133,143,235,328,529,879,1424,1986,2565,3161,3774,4502,5272,6089,6955,7873,8846,9985,11317,12875,14699,16832,19328,22249,25666,29663,34341,39813,46216,53708,62472,72727,84726,98764,115188,134405];
+// 今のLvから目標Lvまでの痕跡の数（今のLvの途中まで入っている経験値は数えない）
+const tracesTo = (from, to) => to <= from ? 0 : TRACE_CUM[Math.min(to, CLASS_LV_CAP)] - TRACE_CUM[Math.max(from, 1)];
+// 狭いところ用の短い書き方（1万以上は「1.5万」）
+const fmtTrace = n => n >= 10000 ? `${(n / 10000).toFixed(n >= 100000 ? 0 : 1)}万` : n.toLocaleString("ja-JP");
 const ALL_CLASSES = CLASS_GROUPS.flatMap(g => g[1]);
 
 function classLvOf(cls, chId) {
@@ -71,18 +78,23 @@ function renderClassLv() {
   for (const ch of state.chars) head.append(el("th", "lvChar", ch.name));
   head.append(el("th", "lvMax", "最高"));
   head.append(el("th", "lvGoal", "目安"));
+  head.append(el("th", "lvTrace", "痕跡"));
   table.append(head);
 
   const inputs = [];   // [cls, chId, input, td]
   const maxCells = {}; // cls → td
   const goalCells = {}; // cls → td（目安）
+  const traceCells = {}; // cls → td（痕跡の数）
+  const groupTrace = []; // [classes, td]
   const groupCells = []; // [classes, td]
   for (const [gname, classes] of CLASS_GROUPS) {
     const gr = el("tr", "lvGroup");
     const gth = el("th", null, gname);
     gth.colSpan = state.chars.length + 1;
     const gsum = el("td", "lvMax");
-    gr.append(gth, gsum, el("td", "lvGoal"));
+    const gtr = el("td", "lvTrace");
+    gr.append(gth, gsum, el("td", "lvGoal"), gtr);
+    groupTrace.push([classes, gtr]);
     groupCells.push([classes, gsum]);
     table.append(gr);
     for (const cls of classes) {
@@ -113,6 +125,9 @@ function renderClassLv() {
       tr.append(mx, gl);
       maxCells[cls] = mx;
       goalCells[cls] = gl;
+      const tc = el("td", "lvTrace");
+      tr.append(tc);
+      traceCells[cls] = tc;
       table.append(tr);
     }
   }
@@ -138,6 +153,15 @@ function renderClassLv() {
       if (t <= b) td.textContent = "✓";
       else { td.append(el("b", null, String(t)), el("small", null, `+${t - b}`)); }
       td.title = t <= b ? "このクラスは上げなくてよい" : `${cls}を Lv${t} まで（あと ${t - b}）`;
+      const n = tracesTo(b, t), tc = traceCells[cls];
+      tc.textContent = n ? fmtTrace(n) : "";
+      if (n) td.append(el("small", "lvGoalTr", fmtTrace(n)));   // スマホでは痕跡の列を出さず、目安の下に出す
+      tc.title = n ? `${cls}を Lv${b || 1} から Lv${t} まで：精霊の痕跡 ${n.toLocaleString("ja-JP")}個` : "";
+    }
+    plan.traces = ALL_CLASSES.reduce((a, c) => a + tracesTo(tops[c].best, plan.target[c]), 0);
+    for (const [classes, td] of groupTrace) {
+      const n = classes.reduce((a, c) => a + tracesTo(tops[c].best, plan.target[c]), 0);
+      td.textContent = n ? fmtTrace(n) : "";
     }
     drawSum(sum, total, tops, goal, plan, update);
   }
@@ -203,9 +227,13 @@ function drawSum(box, total, tops, goal, plan, redraw) {
     msg.append(el("span", null, "全クラスを最低 "), el("b", null, `Lv${plan.line}`), el("span", null, " まで"));
     if (plan.low) msg.append(el("span", null, `（うち ${plan.low} クラスは Lv${plan.line - 1} でよい）`));
     msg.append(el("span", null, `上げれば届きます。あと合計 ${plan.need} Lv。`));
+    const tr = el("div", "lvTraceSum");
+    tr.append(el("span", null, "精霊の痕跡 "), el("b", null, `${plan.traces.toLocaleString("ja-JP")}個`));
+    tr.append(el("span", "lvHint", "（1個＝クラス経験値2万。今のLvの途中まで入っている経験値は数えないので、実際は少し減ります）"));
+    msg.append(tr);
     const plain = Math.ceil(goal / ALL_CLASSES.length);
-    if (plan.line < plain) msg.append(el("div", "lvHint", `高いクラスがあるぶん、全部同じに上げるとき（Lv${plain}）より ${plain - plan.line} 低くて済みます。表の「目安」がクラスごとの目標Lvです（そのクラスで一番高いキャラを上げる前提）。`));
-    else msg.append(el("div", "lvHint", "表の「目安」がクラスごとの目標Lvです（そのクラスで一番高いキャラを上げる前提）。"));
+    if (plan.line < plain) msg.append(el("div", "lvHint", `高いクラスがあるぶん、全部同じに上げるとき（Lv${plain}）より ${plain - plan.line} 低くて済みます。表の「目安」がクラスごとの目標Lv、「痕跡」がそこまでの個数です（そのクラスで一番高いキャラを上げる前提）。`));
+    else msg.append(el("div", "lvHint", "表の「目安」がクラスごとの目標Lv、「痕跡」がそこまでの個数です（そのクラスで一番高いキャラを上げる前提）。"));
   }
   g.append(msg);
   box.append(g);
