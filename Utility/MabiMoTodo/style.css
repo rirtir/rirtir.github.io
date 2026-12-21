@@ -335,10 +335,23 @@ button.chip.pinChip.on{background:#f2a91c;border-color:#f2a91c;color:#fff}
 .lvCell.top input{background:#fff3d6;border-color:#e0a020;font-weight:bold}
 td.lvMax{font-weight:bold;width:44px;color:#333}
 td.lvMax.cap{color:#d0602f}
+.lvTable .lvGoal{width:48px;white-space:nowrap;color:#2f6fd0}
+td.lvGoal b{font-size:13px}
+td.lvGoal small{font-size:10px;color:#d0602f;margin-left:2px}
+td.lvGoal.ok{color:#9bb39b;font-size:12px}
+.lvPlan{margin-top:10px;padding-top:10px;border-top:1px dashed #dde3ee}
+.lvGoalSeg{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.lvGoalSeg .lvLab{margin-right:4px}
+.lvPlanMsg{margin-top:6px;font-size:14px}
+.lvPlanMsg b{color:#2f6fd0;font-size:16px}
 @media (max-width:520px){
   .lvTable th,.lvTable td{padding:3px 1px}
   .lvCell input{width:31px;font-size:13px;padding:4px 0}
   .lvTable th.lvCls{padding-left:6px;font-size:11px;position:sticky;left:0;background:#fff;z-index:1}
   .lvTable th.lvChar{font-size:10px}
   td.lvMax{width:30px;font-size:12px}
+  .lvTable .lvGoal{width:34px}
+  td.lvGoal small{display:block;margin:0;line-height:1}
 }
+.lvGoalSeg button{flex:none;width:auto;white-space:nowrap;padding:3px 10px;font-size:12px;border-radius:12px;border:1px solid #c9d3e3;background:#fff;color:#2f6fd0}
+.lvGoalSeg button.on{background:#2f6fd0;border-color:#2f6fd0;color:#fff;font-weight:bold}

@@ -30,6 +30,25 @@ function classTop(cls) {
   }
   return { best, who };
 }
+// 目標の累積Lvに届くための目安：全クラスの最低ライン L を上げていき、
+// すでに L より高いクラスはそのまま数え、低いクラスは L まで上げたとする。合計が目標に届く一番低い L を探す。
+// 届いた時に目標を超えた分（端数）は、そのぶんのクラスを L-1 で止めてよい。
+function classPlan(goal, tops) {
+  const cur = ALL_CLASSES.map(c => tops[c].best);
+  const now = cur.reduce((a, b) => a + b, 0);
+  const target = {};
+  if (now >= goal) { ALL_CLASSES.forEach((c, i) => target[c] = cur[i]); return { done: true, need: 0, line: 0, low: 0, target }; }
+  const sumAt = L => cur.reduce((a, v) => a + Math.max(v, L), 0);
+  let L = 0;
+  while (L < CLASS_LV_CAP && sumAt(L) < goal) L++;
+  let extra = sumAt(L) - goal;   // L-1 で止めてよいクラスの数
+  // L-1 で止めるのは、今のLvが高い（L に近い）クラスから
+  const order = ALL_CLASSES.map((c, i) => [c, cur[i]]).filter(([, v]) => v < L).sort((a, b) => b[1] - a[1]);
+  const low = new Set();
+  for (const [c, v] of order) { if (!extra) break; if (v <= L - 1) { low.add(c); extra--; } }
+  ALL_CLASSES.forEach((c, i) => target[c] = Math.max(cur[i], low.has(c) ? L - 1 : L));
+  return { done: false, need: goal - now, line: L, low: low.size, target };
+}
 const classTotal = () => ALL_CLASSES.reduce((a, c) => a + classTop(c).best, 0);
 
 function renderClassLv() {
@@ -51,17 +70,19 @@ function renderClassLv() {
   head.append(el("th", "lvCls", "クラス"));
   for (const ch of state.chars) head.append(el("th", "lvChar", ch.name));
   head.append(el("th", "lvMax", "最高"));
+  head.append(el("th", "lvGoal", "目安"));
   table.append(head);
 
   const inputs = [];   // [cls, chId, input, td]
   const maxCells = {}; // cls → td
+  const goalCells = {}; // cls → td（目安）
   const groupCells = []; // [classes, td]
   for (const [gname, classes] of CLASS_GROUPS) {
     const gr = el("tr", "lvGroup");
     const gth = el("th", null, gname);
     gth.colSpan = state.chars.length + 1;
     const gsum = el("td", "lvMax");
-    gr.append(gth, gsum);
+    gr.append(gth, gsum, el("td", "lvGoal"));
     groupCells.push([classes, gsum]);
     table.append(gr);
     for (const cls of classes) {
@@ -88,8 +109,10 @@ function renderClassLv() {
         inputs.push([cls, ch.id, inp, td]);
       }
       const mx = el("td", "lvMax");
-      tr.append(mx);
+      const gl = el("td", "lvGoal");
+      tr.append(mx, gl);
       maxCells[cls] = mx;
+      goalCells[cls] = gl;
       table.append(tr);
     }
   }
@@ -105,12 +128,28 @@ function renderClassLv() {
       maxCells[cls].classList.toggle("cap", b >= CLASS_LV_CAP);
     }
     for (const [classes, td] of groupCells) td.textContent = `計 ${classes.reduce((a, c) => a + tops[c].best, 0)}`;
-    drawSum(sum, ALL_CLASSES.reduce((a, c) => a + tops[c].best, 0), tops);
+    const total = ALL_CLASSES.reduce((a, c) => a + tops[c].best, 0);
+    const goal = lvGoal(total);
+    const plan = classPlan(goal, tops);
+    for (const cls of ALL_CLASSES) {
+      const td = goalCells[cls]; td.innerHTML = "";
+      const t = plan.target[cls], b = tops[cls].best;
+      td.classList.toggle("ok", t <= b);
+      if (t <= b) td.textContent = "✓";
+      else { td.append(el("b", null, String(t)), el("small", null, `+${t - b}`)); }
+      td.title = t <= b ? "このクラスは上げなくてよい" : `${cls}を Lv${t} まで（あと ${t - b}）`;
+    }
+    drawSum(sum, total, tops, goal, plan, update);
   }
   update();
 }
 
-function drawSum(box, total, tops) {
+// 目安を出す目標。選んでいなければ、まだ取れていない次の称号（全部取れていれば975）
+function lvGoal(total) {
+  if (LV_TITLES.some(([n]) => n === state.lvGoal)) return state.lvGoal;
+  return (LV_TITLES.find(([n]) => total < n) || LV_TITLES[LV_TITLES.length - 1])[0];
+}
+function drawSum(box, total, tops, goal, plan, redraw) {
   box.innerHTML = "";
   const cap = ALL_CLASSES.length * CLASS_LV_CAP;
   const next = LV_TITLES.find(([n]) => total < n);
@@ -147,4 +186,27 @@ function drawSum(box, total, tops) {
     list.append(s);
   }
   box.append(list);
+
+  // 目安：目標を選んで、全クラスを何Lvまで上げればいいか
+  const g = el("div", "lvPlan");
+  const seg = el("div", "lvGoalSeg");
+  seg.append(el("span", "lvLab", "目標"));
+  for (const [n, name] of LV_TITLES) {
+    const b = el("button", n === goal ? "on" : "", `${n} ${name}`);
+    b.onclick = () => { state.lvGoal = n; save(); redraw(); };
+    seg.append(b);
+  }
+  g.append(seg);
+  const msg = el("div", "lvPlanMsg");
+  if (plan.done) msg.append(el("span", null, `累積${goal}に届いています。`));
+  else {
+    msg.append(el("span", null, "全クラスを最低 "), el("b", null, `Lv${plan.line}`), el("span", null, " まで"));
+    if (plan.low) msg.append(el("span", null, `（うち ${plan.low} クラスは Lv${plan.line - 1} でよい）`));
+    msg.append(el("span", null, `上げれば届きます。あと合計 ${plan.need} Lv。`));
+    const plain = Math.ceil(goal / ALL_CLASSES.length);
+    if (plan.line < plain) msg.append(el("div", "lvHint", `高いクラスがあるぶん、全部同じに上げるとき（Lv${plain}）より ${plain - plan.line} 低くて済みます。表の「目安」がクラスごとの目標Lvです（そのクラスで一番高いキャラを上げる前提）。`));
+    else msg.append(el("div", "lvHint", "表の「目安」がクラスごとの目標Lvです（そのクラスで一番高いキャラを上げる前提）。"));
+  }
+  g.append(msg);
+  box.append(g);
 }
