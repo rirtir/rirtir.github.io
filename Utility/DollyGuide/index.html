@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#000">
 <title>ドリーズーム撮影ガイド</title>
 <link rel="stylesheet" href="./../../css/common-style.css">
-<link rel="stylesheet" href="./style.css?v=10">
+<link rel="stylesheet" href="./style.css?v=11">
 </head>
 <body>
 <div id="app">
@@ -36,7 +36,7 @@
 
   <div id="controls">
     <div id="selectCtl" style="display:none">
-      <div class="row">被写体の枠 <input id="boxSize" type="range" min="8" max="80" value="30"> </div>
+      <div class="row">被写体の枠 <input id="boxSize" type="range" min="8" max="80" step="0.1" value="30"> </div>
       <div class="row">基準の距離 <input id="refDist" type="number" inputmode="decimal" step="0.01" style="width:5.5em"> m（目安でよい）</div>
       <div class="row"><button id="btnRetake">撮り直す</button><button id="btnConfirm" class="primary">この被写体で決定</button></div>
     </div>
@@ -50,6 +50,7 @@
         <label class="onion">重ね <input id="onion" type="range" min="0" max="80" value="35"></label>
         <select id="onionMode"><option value="box">被写体だけ</option><option value="full">全体</option></select>
         <button id="btnYaw" class="small">向き合わせ</button>
+        <button id="btnReselect" class="small" hidden>選び直す</button>
       </div>
     </div>
   </div>
@@ -58,6 +59,7 @@
 <!-- 準備パネル -->
 <div id="menuPanel" class="panel" hidden>
   <div class="panelHead"><b>準備・設定 <span class="verTag note"></span></b><button class="close" data-close="menuPanel">閉じる</button></div>
+  <div class="verMsg note" style="margin:8px 18px"></div>
   <section>
     <h3>使うレンズと距離の目安</h3>
     <div id="lensCheck" class="row"></div>
@@ -87,6 +89,10 @@
     <h3>カメラ</h3>
     <pre id="camOut"></pre>
   </section>
+  <section>
+    <h3>エラーの記録（開いてから）</h3>
+    <pre id="errLog"></pre>
+  </section>
 </div>
 
 <!-- 組パネル -->
@@ -102,6 +108,7 @@
       <button id="btnZipShare">ZIP を共有</button>
       <button id="btnNewSet">新しい組を始める</button>
       <button id="btnReuse">同じ基準で別の被写体</button>
+      <button id="btnReselect2" hidden>被写体を選び直す</button>
     </div>
     <div class="note">「同じ基準で別の被写体」：この組の基準写真をそのまま使い、別の被写体を選んで新しい組を始めます。同じシーンの組としてまとめて記録します。</div>
     <div id="zipMsg" class="note"></div>
@@ -147,20 +154,21 @@
     <p>同じ被写体を 0.5x / 1x / 2x / 4x で、画面上の位置と大きさが同じになるように距離だけ変えて撮るためのガイドです。基準画像とのずれを測って、画像と一緒に記録します。</p>
     <ol class="note">
       <li>基準にするレンズを選んで「基準を撮る」。</li>
-      <li>撮れた画像の被写体をタップして枠を決め、被写体までの距離（目安）を入れて決定。</li>
+      <li>撮れた画像の被写体に枠を合わせ（指で動かす・四隅か2本指で大きさ）、被写体までの距離（目安）を入れて決定。</li>
       <li>レンズを切り替え、表示を見ながら前後に動いて合わせて撮る。</li>
       <li>「組」から ZIP（画像＋JSON）をダウンロード。</li>
     </ol>
     <p class="note">0.5x → 1x → 2x → 4x の順に撮ると、隣のレンズの画像を使って遠景のずれ（向き・横ずれ）を判定しやすくなります。画像はこの端末の中だけに保存され、どこにも送りません。</p>
+    <button id="btnStartResume" class="wide" hidden></button>
     <button id="btnStart" class="primary wide">カメラとモーションセンサーを許可して開始</button>
     <div id="startMsg" class="note"></div>
-    <div id="verMsg" class="note"></div>
+    <div class="verMsg note"></div>
   </section>
 </div>
 
 <div id="toast"></div>
 <script src="./zip.js?v=1"></script>
-<script src="./readme.js?v=4"></script>
-<script src="./app.js?v=15"></script>
+<script src="./readme.js?v=5"></script>
+<script src="./app.js?v=16"></script>
 </body>
 </html>

@@ -58,8 +58,8 @@ td, th { border-bottom:1px solid #333; padding:4px; text-align:left; }
 .shot .info { flex:1; font-size:12px; line-height:1.45; min-width:0; }
 .shot .info b { font-size:14px; }
 .shot button { align-self:flex-start; padding:4px 8px; font-size:12px; }
-/* お知らせは画面の上のほうに出し、触れても下のボタンが押せるようにする */
-#toast { position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 64px); transform:translateX(-50%); pointer-events:none; opacity:.92; background:rgba(20,20,20,.92); color:#fff; padding:10px 14px; border-radius:10px; font-size:13px; max-width:90%; z-index:20; display:none; white-space:pre-wrap; }
+/* 位置は app.js の toast() が決める。失敗のとき以外は触れても素通し */
+#toast { position:fixed; left:50%; transform:translateX(-50%); pointer-events:none; opacity:.92; background:rgba(20,20,20,.92); color:#fff; padding:10px 14px; border-radius:10px; font-size:13px; max-width:90%; z-index:20; display:none; white-space:pre-wrap; }
 
 #hudTop, #hudBottom { position:absolute; left:0; right:0; padding:3px 8px; pointer-events:none; font-variant-numeric:tabular-nums; text-shadow:0 0 3px #000, 0 0 3px #000; }
 #hudTop { top:0; background:linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,.25)); }
@@ -102,3 +102,29 @@ td, th { border-bottom:1px solid #333; padding:4px; text-align:left; }
 .acc { color:var(--acc); }
 button.small { padding:5px 8px; font-size:13px; }
 .verTag { margin-left:6px; font-weight:normal; }
+
+/* 操作しやすさ */
+button, label, select, input { touch-action:manipulation; }
+#app, #viewer, button { -webkit-touch-callout:none; }
+button[hidden] { display:none; }
+/* 16px 未満だと iPhone が入力時に画面を拡大してしまう */
+select, input { font-size:16px; }
+#toast { width:max-content; box-sizing:border-box; padding:6px 12px; }
+#toast.err { pointer-events:auto; background:#722; opacity:1; }
+/* 撮影中の表示は被写体に被らないよう、映像の下端に */
+#busy { top:auto; bottom:6px; transform:translateX(-50%); padding:8px 14px; font-size:14px; white-space:nowrap; pointer-events:none; }
+.shutter.wait { background:#844; }
+#lensBar button.wait { outline:2px dashed #fc4; }
+#selectCtl .row { margin:3px 0; }
+#btnRetake, #btnConfirm { min-height:44px; }
+#btnConfirm { flex:1; }
+.setRow { flex-wrap:wrap; }
+.setRow .btns { flex-direction:row; width:100%; gap:6px; }
+.setRow .btns button, .shot button, .takeRow button { min-height:38px; min-width:44px; padding:4px 10px; font-size:13px; }
+.setRow .btns .del { margin-left:auto; color:#f99; border-color:#844; }
+#vTicks span { padding:6px 0; }
+#vClose { min-height:40px; }
+#btnStartResume { display:flex; align-items:center; gap:12px; text-align:left; }
+#btnStartResume[hidden] { display:none; }
+#btnStartResume img { width:48px; height:64px; object-fit:cover; border-radius:4px; }
+#onionMode { padding:3px 5px; }

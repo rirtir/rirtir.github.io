@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v15';   // 変えたら version.json と index.html の ?v= も合わせる
+const VERSION = 'DollyGuide v16';   // 変えたら version.json と index.html の ?v= も合わせる
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -43,14 +43,22 @@ const st = {
   fps: 0,
 };
 
-function toast(msg, ms = 2500) {
-  const t = $('toast'); t.textContent = msg; t.style.display = 'block';
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', ms);
+// お知らせ。撮影画面では映像の下端（正方形の外の帯）に出し、距離の表示・被写体・撮影ボタンに被らせない
+function toast(msg, ms = 2500, isErr = false) {
+  const t = $('toast'); t.textContent = msg; t.style.display = 'block'; t.classList.toggle('err', isErr);
+  const inPanel = [...document.querySelectorAll('.panel, #viewer')].some(e => !e.hidden);
+  if (inPanel) { t.style.top = 'calc(env(safe-area-inset-top) + 60px)'; t.style.bottom = 'auto'; }
+  else { t.style.top = 'auto'; t.style.bottom = Math.max(0, innerHeight - $('stage').getBoundingClientRect().bottom + 4) + 'px'; }
+  clearTimeout(toast.h); if (!isErr) toast.h = setTimeout(() => t.style.display = 'none', ms);
 }
+// 失敗のお知らせは、触れるまで消さない（あとから「準備」でも見られる）
+function toastErr(what, detail) { toast(`${what}\n${detail ? detail + '\n' : ''}（触れると消えます）`, 0, true); }
+$('toast').onclick = () => { $('toast').style.display = 'none'; };
 function busy(msg) { const b = $('busy'); if (msg) { b.textContent = msg; b.style.display = 'block'; } else b.style.display = 'none'; }
 function stamp(d = new Date()) { const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
 const errors = [];
-function logErr(where, e) { const m = `${where}: ${e && e.name ? e.name + ' ' : ''}${e && e.message ? e.message : e}`; errors.push({ t: new Date().toISOString(), m }); console.warn(m); return m; }
+function logErr(where, e) { const m = `${where}: ${e && e.name ? e.name + ' ' : ''}${e && e.message ? e.message : e}`; errors.push({ t: new Date().toISOString(), m }); console.warn(m); renderErrLog(); return m; }
+function renderErrLog() { $('errLog').textContent = errors.length ? errors.slice(-30).reverse().map(e => `${new Date(e.t).toLocaleTimeString()}  ${e.m}`).join('\n') : 'なし'; }
 window.addEventListener('error', e => logErr('window', e.error || e.message));
 
 // ---------- キャリブレーション値 ----------
@@ -531,7 +539,7 @@ function renderMetrics(force) {
   lastText = now;
   const gm = gyroMag();
   if (st.phase !== 'guide' || !st.ref) {
-    setM('mDist', st.phase === 'select' ? '被写体をタップ' : st.phase === 'noref' ? '基準を撮る' : '—', 'na');
+    setM('mDist', st.phase === 'select' ? (st.pending && st.pending.box ? '指で動かす・2本指で大きさ' : '被写体をタップ') : st.phase === 'noref' ? '基準を撮る' : '—', 'na');
     const pd = poseDiff();
     setM('mPos', '—', 'na'); setM('mBg', '—', 'na');
     setM('mTilt', pd ? `上下 ${sgn(pd.pitch)}° 傾き ${sgn(pd.roll)}°` : '（センサーなし）', pd ? grade(pd.roll, TH.tilt) : 'na');
@@ -599,7 +607,12 @@ function drawOverlay() {
     shadeOutsideSquare(c, k, W, H);
     // 同じ基準で前に選んだ被写体（別の組）
     for (const ob of st.pending.otherBoxes || []) { c.setLineDash([4, 4]); c.strokeStyle = 'rgba(150,200,255,.8)'; c.lineWidth = 1.5; c.strokeRect(ob[0] * k, ob[1] * k, (ob[2] - ob[0]) * k, (ob[3] - ob[1]) * k); c.setLineDash([]); }
-    if (st.pending.box) { const b = st.pending.box; c.strokeStyle = '#ff0'; c.lineWidth = 2; c.strokeRect(b[0] * k, b[1] * k, (b[2] - b[0]) * k, (b[3] - b[1]) * k); }
+    if (st.pending.box) {
+      const b = st.pending.box.map(v => v * k), L = Math.min(16, (b[2] - b[0]) * .3);
+      c.strokeStyle = '#ff0'; c.lineWidth = 1.5; c.strokeRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+      c.lineWidth = 5;   // つかめる四隅
+      for (const [x, y, sx, sy] of [[b[0], b[1], 1, 1], [b[2], b[1], -1, 1], [b[2], b[3], -1, -1], [b[0], b[3], 1, -1]]) { c.beginPath(); c.moveTo(x + sx * L, y); c.lineTo(x, y); c.lineTo(x, y + sy * L); c.stroke(); }
+    }
     return;
   }
   // 三分割と中心
@@ -699,9 +712,13 @@ function renderLensBar() {
     if (st.ref && st.ref.lens === k) b.classList.add('ref');
     b.disabled = st.phase === 'start' || st.phase === 'select';
     b.onclick = async () => {
-      if (st.lens === k || st.switching || st.bursting) return;
+      if (st.lens === k || st.switching || st.lensWait) return;
+      if (st.shootP) {   // 保存中に切り替えると、別のレンズとして記録されてしまう
+        st.queued = false; st.lensWait = true; b.classList.add('wait');
+        await st.shootP; st.lensWait = false;
+      }
       busy('レンズ切り替え中');
-      try { await openLens(k); } catch (e) { toast(logErr('openLens', e)); }
+      try { await openLens(k); } catch (e) { toastErr('レンズを切り替えられませんでした。もう一度押してください', logErr('openLens', e)); }
       busy();
       updateShutter();
     };
@@ -713,28 +730,41 @@ function updateShutter() {
   const b = $('btnShutter'), l = $('shutterLabel');
   b.disabled = st.phase === 'start' || st.phase === 'select' || st.switching;
   b.classList.toggle('ref', st.phase === 'noref');
-  l.textContent = st.phase === 'noref' ? '基準を撮る' : '撮影';
+  b.classList.toggle('wait', !!st.shootP);
+  l.textContent = st.queued ? '次を撮る' : st.bursting ? '撮影中' : st.shootP ? '保存中' : st.phase === 'noref' ? '基準を撮る' : '撮影';
+  const onlyRef = st.phase === 'guide' && st.set && st.set.shots.length === 1;
+  $('btnReselect').hidden = !(onlyRef && !refReused()); $('btnYaw').hidden = !$('btnReselect').hidden;
+  $('btnConfirm').disabled = $('boxSize').disabled = !(st.pending && st.pending.box);
   $('selectCtl').style.display = st.phase === 'select' ? 'block' : 'none';
   $('shootCtl').style.display = st.phase === 'select' ? 'none' : 'block';
-  $('hint').textContent = st.phase === 'noref' ? `${st.lens} で基準を撮る` : st.phase === 'select' ? '被写体をタップ' : '';
+  $('hint').textContent = st.phase === 'noref' ? `${st.lens} で基準を撮る` : st.phase === 'select' && !(st.pending && st.pending.box) ? '被写体をタップ' : '';
 }
 
 // ---------- 撮影 ----------
-$('btnShutter').onclick = async () => {
-  if (st.bursting || st.switching) return;
-  $('btnShutter').disabled = true;
-  try {
-    if (st.phase === 'noref') await shootRef();
-    else if (st.phase === 'guide') await shootShot();
-  } catch (e) { toast(logErr('shoot', e), 5000); }
-  busy(); updateShutter(); renderLensBar();
+$('btnShutter').onclick = () => {
+  if (st.switching || st.lensWait) return;
+  if (st.shootP) {   // 連写中の押し直しは無視。保存中なら、終わりしだい次を撮る
+    if (st.phase === 'guide' && !st.bursting) { st.queued = true; updateShutter(); }
+    return;
+  }
+  st.shootP = runShoot().finally(() => { st.shootP = null; st.queued = false; busy(); updateShutter(); renderLensBar(); });
+  updateShutter();
 };
+async function runShoot() {
+  do {
+    st.queued = false;
+    try {
+      if (st.phase === 'noref') await shootRef();
+      else if (st.phase === 'guide') await shootShot();
+    } catch (e) { st.queued = false; st.bursting = false; toastErr('撮影できませんでした。もう一度押してください', logErr('shoot', e)); }
+  } while (st.queued);
+}
 
 async function shootRef() {
   $('btnRetake').textContent = '撮り直す';
   busy('撮影中…動かさないで');
   const cap = await burstCapture(+$('optBurst').value, null);
-  busy('処理中');
+  busy('処理中'); updateShutter();
   const fmt = optFmt();
   const blob = await toBlob(cap.canvas, fmt);
   const mid = makeMid(cap.canvas);
@@ -747,29 +777,83 @@ async function shootRef() {
   st.refDistPrefill = $('refDist').value;
   updateShutter(); renderLensBar();
 }
+// 枠の中心を決める。画面の端では枠がはみ出さない位置に寄せる（want は寄せる前の希望の中心）
 function setPendingBox(cx, cy) {
-  const f = $('boxSize').value / 100, s = f * Math.min(st.AW, st.AH) / 2;
+  const f = $('boxSize').value / 100, s = f * Math.min(st.AW, st.AH) / 2, first = !st.pending.box;
   const x0 = Math.max(0, Math.min(st.AW - 2 * s, cx - s)), y0 = Math.max(0, Math.min(st.AH - 2 * s, cy - s));
+  st.pending.want = [cx, cy];
   st.pending.box = [x0, y0, x0 + 2 * s, y0 + 2 * s];
-  st.pending.tap = [cx, cy];
+  st.pending.tap = boxC(st.pending.box);
+  if (first) updateShutter();
+}
+function setPendingSize(pct) {
+  $('boxSize').value = Math.max(+$('boxSize').min, Math.min(+$('boxSize').max, pct));
+  if (st.pending && st.pending.want) setPendingBox(...st.pending.want);
+}
+// 枠の操作：触れた所に枠が来て、そのまま動かせる。枠の中をつかむと、指で隠れないようその場から相対的に動く。
+// 四隅で大きさ、2本指でつまんでも大きさ
+const sel = { ptrs: new Map(), mode: null };
+const selPt = e => { const b = overlay.getBoundingClientRect(), k = stageScale(); return [(e.clientX - b.left) / k, (e.clientY - b.top) / k]; };
+const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+function selStart() {
+  const P = [...sel.ptrs.values()], pd = st.pending;
+  if (!pd || !P.length) { sel.mode = null; return; }
+  if (P.length >= 2) {
+    if (!pd.box) setPendingBox((P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2);
+    sel.mode = 'pinch'; sel.d0 = Math.max(10, dist2(P[0], P[1])); sel.v0 = +$('boxSize').value; pd.want = boxC(pd.box);
+    return;
+  }
+  const p = P[0], k = stageScale(), b = pd.box;
+  if (b) {
+    const c = boxC(b), half = (b[2] - b[0]) / 2, r = Math.min(26 / k, half * .6 + 8 / k);
+    const corner = [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]].some(q => dist2(q, p) < r);
+    pd.want = c;
+    if (corner) { sel.mode = 'size'; sel.off = half - Math.max(Math.abs(p[0] - c[0]), Math.abs(p[1] - c[1])); return; }
+    const m = 14 / k;
+    if (p[0] > b[0] - m && p[0] < b[2] + m && p[1] > b[1] - m && p[1] < b[3] + m) { sel.mode = 'move'; sel.off = [c[0] - p[0], c[1] - p[1]]; return; }
+  }
+  setPendingBox(p[0], p[1]); sel.mode = 'move'; sel.off = [0, 0];
 }
 overlay.addEventListener('pointerdown', e => {
   if (st.phase !== 'select' || !st.pending) return;
-  const b = overlay.getBoundingClientRect(), k = stageScale();
-  setPendingBox((e.clientX - b.left) / k, (e.clientY - b.top) / k);
+  e.preventDefault();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // 数字キーボードを閉じる
+  try { overlay.setPointerCapture(e.pointerId); } catch (err) {}
+  sel.ptrs.set(e.pointerId, selPt(e)); selStart();
 });
-$('boxSize').oninput = () => { if (st.pending && st.pending.tap) setPendingBox(...st.pending.tap); };
-$('btnRetake').onclick = () => {
-  const reuse = st.pending && st.pending.reuse;
-  releaseCanvas(st.pending && st.pending.cap.canvas); st.pending = null;
-  st.phase = reuse && st.set && st.ref ? 'guide' : 'noref';   // 別の被写体の選択をやめたときは元の組に戻る
+overlay.addEventListener('pointermove', e => {
+  if (!sel.ptrs.has(e.pointerId) || !st.pending) return;
+  sel.ptrs.set(e.pointerId, selPt(e));
+  const P = [...sel.ptrs.values()], p = P[0];
+  if (sel.mode === 'move') setPendingBox(p[0] + sel.off[0], p[1] + sel.off[1]);
+  else if (sel.mode === 'size') { const c = st.pending.want; setPendingSize((Math.max(Math.abs(p[0] - c[0]), Math.abs(p[1] - c[1])) + sel.off) * 200 / Math.min(st.AW, st.AH)); }
+  else if (sel.mode === 'pinch' && P.length >= 2) setPendingSize(sel.v0 * dist2(P[0], P[1]) / sel.d0);
+});
+for (const t of ['pointerup', 'pointercancel']) overlay.addEventListener(t, e => {
+  if (!sel.ptrs.delete(e.pointerId)) return;
+  if (sel.mode === 'pinch' || !sel.ptrs.size) saveUi('boxSize');
+  sel.mode = null; if (sel.ptrs.size && st.pending) selStart();   // 残った指でそのまま動かせる
+});
+$('boxSize').oninput = () => { if (st.pending && st.pending.want) setPendingBox(...st.pending.want); };
+function clearPending() {
+  releaseCanvas(st.pending && st.pending.cap.canvas); st.pending = null; sel.ptrs.clear(); sel.mode = null;
   $('btnRetake').textContent = '撮り直す';
+}
+$('btnRetake').onclick = () => {
+  const back = st.pending && (st.pending.reuse || st.pending.replace);
+  clearPending();
+  st.phase = back && st.set && st.ref ? 'guide' : 'noref';   // 選び直しをやめたときは元の組に戻る
   updateShutter(); renderLensBar();
 };
+$('btnReselect').onclick = $('btnReselect2').onclick = () => st.set && startReuse(setRecord(), st.set.shots, true);
 // 同じ基準写真で、別の被写体を選んで新しい組を始める（同じシーンを被写体ごとにドリーズームする）
-async function startReuse(setRec, shots) {
+// replace：基準しか撮っていない今の組の被写体を選び直す（決定すると今の組と置き換わる）
+async function startReuse(setRec, shots, replace = false) {
   if (st.phase === 'start') { toast('先に開始してください'); return; }
-  if (st.bursting || st.switching) return;
+  await st.shootP;
+  if (st.switching) return;
+  if (replace && shots.length > 1) { toast('ほかの倍率も撮ったあとは「同じ基準で別の被写体」を使ってください'); return; }
+  clearPending();
   const ref = shots.find(x => x.id === setRec.refShotId) || shots.find(x => x.meta.isRef);
   if (!ref) { toast('基準写真が見つかりません'); return; }
   busy('基準写真を読み込み中');
@@ -789,40 +873,49 @@ async function startReuse(setRec, shots) {
     st.pending = {
       cap, blob: ref.blob, fmt: /png/.test(m.format || '') ? 'png' : 'jpeg', mid: makeMid(cv), lens: m.lens, box: null, settings: m.trackSettings,
       device: m.device, hwZoom: m.zoom ? m.zoom.hardware : 1, softZoom: m.zoom ? m.zoom.softwareCrop : 1,
-      reuse: { sceneId, setId: setRec.id, shotId: ref.id, meta: m }, otherBoxes: sib.map(x => x.refBox),
+      reuse: replace ? null : { sceneId, setId: setRec.id, shotId: ref.id, meta: m },
+      replace: replace ? { setRec, meta: m, shotIds: shots.map(x => x.id) } : null,
+      otherBoxes: sib.filter(x => !replace || x.id !== setRec.id).map(x => x.refBox),
     };
     st.phase = 'select';
-    const z = planZ(); $('refDist').value = (z * rOf(m.lens)).toFixed(2); st.refDistPrefill = $('refDist').value;
+    const z = planZ(), planned = (z * rOf(m.lens)).toFixed(2);
+    $('refDist').value = replace && setRec.refDist ? setRec.refDist : planned;
+    st.refDistPrefill = replace && setRec.refDistSource === 'user-entered' ? null : $('refDist').value;
+    if (replace) {   // 今の枠から始める
+      const b = setRec.refBox; setPendingSize((b[2] - b[0]) * 100 / Math.min(st.AW, st.AH)); setPendingBox(...boxC(b));
+    }
     $('btnRetake').textContent = 'やめる';
     $('setPanel').hidden = true;
-    toast(`${m.lens} の基準写真で、別の被写体をタップしてください（点線は選んだことのある被写体）`, 4000);
-  } catch (e) { toast(logErr('reuse', e), 5000); }
+    if (!replace) toast(`${m.lens} の基準写真で、別の被写体をタップ（点線は選んだことのある被写体）`, 3000);
+  } catch (e) { toastErr('基準写真を読み込めませんでした', logErr('reuse', e)); }
   busy(); updateShutter(); renderLensBar();
 }
 $('btnConfirm').onclick = async () => {
   const p = st.pending;
-  if (!p.box) { toast('被写体をタップしてください'); return; }
+  if (!p || !p.box) { toast('被写体をタップしてください'); return; }
+  const old = p.replace;
   busy('基準を登録中');
   try {
     const refDist = parseFloat($('refDist').value);
     const setId = 'S' + stamp();
     st.set = { id: setId, created: new Date().toISOString(), refLens: p.lens, refBox: p.box.map(v => r2(v, 2)), refTap: p.tap ? p.tap.map(v => r2(v, 2)) : null,
       refDist: isFinite(refDist) && refDist > 0 ? refDist : null, refDistSource: !(refDist > 0) ? null : $('refDist').value === st.refDistPrefill ? 'plan-suggestion' : 'user-entered',
-      annotation: {}, AW: st.AW, AH: st.AH, shots: [],
-      scene: p.reuse ? { sceneId: p.reuse.sceneId, refSourceSetId: p.reuse.setId, refSourceShotId: p.reuse.shotId } : { sceneId: setId } };
+      annotation: old ? old.setRec.annotation || {} : {}, yawAnchor: old ? old.setRec.yawAnchor : null, AW: st.AW, AH: st.AH, shots: [],
+      scene: p.reuse ? { sceneId: p.reuse.sceneId, refSourceSetId: p.reuse.setId, refSourceShotId: p.reuse.shotId }
+        : old && old.setRec.scene && old.setRec.scene.refSourceSetId ? old.setRec.scene : { sceneId: setId } };
     const shot = await buildShot(p.cap, p.blob, p.fmt, p.mid, { isRef: true, box: p.box, res: null, device: p.device, hwZoom: p.hwZoom, softZoom: p.softZoom, lens: p.lens, reuse: p.reuse });
-    $('btnRetake').textContent = '撮り直す';
-    releaseCanvas(p.cap.canvas);
-    st.pending = null;
+    if (old) for (const k of ['camera', 'color', 'refReusedFrom']) if (old.meta[k]) shot.meta[k] = old.meta[k];
+    clearPending();
     await setReference(shot);
     st.set.refShotId = shot.id;
-    await addShot(shot);
+    const saved = await addShot(shot);
     await idbPut('sets', setRecord());
+    if (saved && old && old.setRec.id !== setId) { for (const id of old.shotIds) await idbDel('shots', id); await idbDel('sets', old.setRec.id); }
     st.phase = 'guide';
     await updateBg(); await updateTemplate();
-    if (p.reuse) toast('基準を登録しました（別の被写体）。左右の向きの表示は、時間が経つとずれるため出していません', 4000);
-    else toast(`基準を登録しました（特徴点 ${st.ref.nFeat}）。${st.ref.nFeat < 40 ? '\n特徴点が少ないので、模様のある被写体か大きめの枠にしてください。' : ''}`, 4000);
-  } catch (e) { toast(logErr('confirm', e), 5000); }
+    if (p.reuse) toast('基準を登録しました（別の被写体）', 2000);
+    else toast(`基準を登録しました（特徴点 ${st.ref.nFeat}）。${st.ref.nFeat < 40 ? '\n少ないので、うまく合わないときは「選び直す」で枠を変えてください' : ''}`, 3000);
+  } catch (e) { toastErr('基準を登録できませんでした', logErr('confirm', e)); }
   busy(); updateShutter(); renderLensBar();
 };
 function releaseCanvas(cv) { if (cv) { cv.width = 0; cv.height = 0; } }
@@ -854,7 +947,7 @@ async function updateTemplate() {
 }
 
 async function buildShot(cap, blob, fmt, mid, o) {
-  const set = st.set, idx = set.shots.length;
+  const set = st.set, idx = set.shots.reduce((a, x) => Math.max(a, x.meta.index), -1) + 1;   // 枚数で決めると、削除したあとに残っている写真を上書きする
   const lens = o.lens || st.lens;
   const id = `${set.id}_${String(idx).padStart(2, '0')}`;
   const name = `${String(idx).padStart(2, '0')}_${o.isRef ? 'ref_' : ''}${lens}`;
@@ -938,7 +1031,7 @@ async function shootShot() {
   const lens = st.lens, ms = +$('optBurst').value;
   busy('撮影中…動かさないで');
   const cap = await burstCapture(ms, curSubjectBox());
-  busy('処理中');
+  busy('処理中'); updateShutter();
   const g = grayFrom(cap.canvas, 0, 0, cap.canvas.width, cap.canvas.height);
   const gMain = g.slice();
   const res = await work('frame', { gray: g.buffer, w: st.AW, h: st.AH, crop: subjCrop() }, [g.buffer]);
@@ -960,10 +1053,10 @@ async function shootShot() {
     try { shot.extras.push(await extraCrop(shot, gMain, box, ms)); } catch (e) { shot.extras.push({ meta: { variant: 'crop1x', error: logErr('crop', e) } }); }
   }
   shot.meta.extras = shot.extras.map(x => x.meta);
-  await addShot(shot);
+  const saved = await addShot(shot);
   await updateBg(); await updateTemplate();
   const m = shot.meta;
-  toast(`${lens} を保存（${shot.name}）\n` +
+  if (saved) toast(`${lens} を保存（${shot.name}）\n` +
     (m.subject.found ? `大きさ ×${m.subject.scale} 位置 ${(Math.hypot(...m.subject.moveOnScreen) * 100).toFixed(1)}%` : '被写体の対応が取れませんでした') +
     (m.background && m.background.available ? `\n遠景 向き ${m.background.turnDeg.join(', ')}°` : '') +
     (m.extras.length ? '\n' + m.extras.map(x => x.error ? `${x.variant}: 失敗` : `${x.variant}: ${x.vsMain && x.vsMain.scale != null ? '倍率×' + x.vsMain.scale : '本番と対応なし'} 鮮明度 ${x.sharpness && x.sharpness.subject256} ${x.resolution.join('×')}`).join('\n') : ''), 2000);
@@ -1016,8 +1109,9 @@ function setRecord() {
 }
 async function addShot(shot) {
   st.set.shots.push(shot);
-  await idbPut('shots', { id: shot.id, setId: shot.setId, name: shot.name, meta: shot.meta, blob: shot.blob, extras: shot.extras.map(x => ({ meta: x.meta, blob: x.blob })), thumbURL: shot.thumbURL });
+  const saved = await idb('shots', 'readwrite', o => o.put({ id: shot.id, setId: shot.setId, name: shot.name, meta: shot.meta, blob: shot.blob, extras: shot.extras.map(x => ({ meta: x.meta, blob: x.blob })), thumbURL: shot.thumbURL })).then(() => true, e => { toastErr('写真を端末に保存できませんでした。空き容量を確かめ、「組」から ZIP を保存してください', logErr('idb put', e)); return false; });
   renderLensBar();
+  return saved;
 }
 // 遠景の比較に使う画像：今のレンズより広角で、焦点比がいちばん近い撮影済み画像
 async function updateBg() {
@@ -1061,14 +1155,16 @@ function renderSetPanel() {
   if (s) for (const sh of s.shots) {
     const d = document.createElement('div'); d.className = 'shot';
     d.innerHTML = `<img src="${sh.thumbURL}"><div class="info"><b>${sh.meta.lens}</b> ${sh.name}<br>${fmtShot(sh.meta)}</div>`;
+    d.querySelector('img').onclick = () => openViewer(setRecord(), s.shots, sh.id);
     if (!sh.meta.isRef) {
       const del = document.createElement('button'); del.textContent = '削除';
-      del.onclick = async () => { if (!confirm(`${sh.name} を削除しますか？`)) return; s.shots = s.shots.filter(x => x !== sh); await idbDel('shots', sh.id); await updateBg(); await updateTemplate(); renderSetPanel(); renderLensBar(); };
+      del.onclick = async () => { if (!confirm(`${sh.name} を削除しますか？`)) return; await st.shootP; s.shots = s.shots.filter(x => x !== sh); await idbDel('shots', sh.id); await updateBg(); await updateTemplate(); renderSetPanel(); renderLensBar(); };
       d.appendChild(del);
     }
     list.appendChild(d);
   }
   $('btnZip').disabled = $('btnZipShare').disabled = $('btnView').disabled = $('btnReuse').disabled = !s || !s.shots.length;
+  $('btnReselect2').hidden = !(s && s.shots.length === 1 && st.phase === 'guide');
   renderAnnotation();
   if (s) $('curSetInfo').innerHTML = `${$('curSetInfo').innerHTML}<br>${zipName(s.id)} ・ ${exportNote(s, s.shots.length)}`;
   renderPastSets();
@@ -1098,12 +1194,13 @@ async function renderPastSets() {
     const ref = shots.find(x => x.id === s.refShotId) || shots.find(x => x.meta.isRef) || shots[0];
     const d = document.createElement('div'); d.className = 'setRow';
     d.innerHTML = `${ref && ref.thumbURL ? `<img src="${ref.thumbURL}">` : '<img>'}<div class="info"><b>${fmtStamp(s.created)}</b>${st.set && st.set.id === s.id ? ' <span class="ok">使用中</span>' : ''}<br>${zipName(s.id)}${sceneCount[sid] > 1 ? `<br><span class="acc">シーン ${sid}（${sceneCount[sid]} 組）${s.scene && s.scene.refSourceSetId ? ' ・ 基準を共有' : ' ・ 最初の組'}</span>` : ''}<br>${shots.length} 枚 ・ ${lensSummary(shots) || '-'}<br>${exportNote(s, shots.length)}</div>`;
+    d.querySelector('img').onclick = () => openViewer(s, shots);
     const bt = document.createElement('div'); bt.className = 'btns';
     const bv = document.createElement('button'); bv.textContent = '確認'; bv.onclick = () => openViewer(s, shots);
     const bz = document.createElement('button'); bz.textContent = 'ZIP'; bz.onclick = () => downloadZip(s, shots.map(dbShot => ({ ...dbShot })), false);
     const br = document.createElement('button'); br.textContent = '続ける'; br.onclick = () => resumeSet(s, shots);
     const bo = document.createElement('button'); bo.textContent = '別の被写体'; bo.onclick = () => startReuse(s, shots);
-    const bd = document.createElement('button'); bd.textContent = '削除';
+    const bd = document.createElement('button'); bd.textContent = '削除'; bd.className = 'del';
     bd.onclick = async () => {
       if (!confirm(`${fmtStamp(s.created)} の組（${zipName(s.id)}、${shots.length} 枚）を端末から削除しますか？${s.exportedAt ? '' : '\nまだ ZIP を作っていません。'}`)) return;
       for (const x of shots) await idbDel('shots', x.id);
@@ -1234,14 +1331,17 @@ async function markExported(id, n) {
 }
 $('btnZip').onclick = () => st.set && downloadZip(setRecord(), st.set.shots, false);
 $('btnZipShare').onclick = () => st.set && downloadZip(setRecord(), st.set.shots, true);
-$('btnNewSet').onclick = () => { if (st.set && !confirm('新しい組を始めますか？（今の組は端末に保存されたままです）')) return; newSet(); $('setPanel').hidden = true; };
+$('btnNewSet').onclick = async () => { if (st.set && !confirm('新しい組を始めますか？（今の組は端末に保存されたままです）')) return; await st.shootP; newSet(); $('setPanel').hidden = true; };
 function newSet() {
+  clearPending();
   st.set = null; st.ref = null; st.last = null; st.lastRes = null; st.bg = null;
   work('setBg', { gray: null }); work('setRef', { slot: 'ref0', gray: null }); resetSmooth();
   st.phase = 'noref'; $('refDist').value = '';
   updateShutter(); renderLensBar();
 }
 async function resumeSet(s, shots) {
+  if (st.phase === 'start') { toast('先に開始してください'); return; }
+  await st.shootP; clearPending();
   busy('組を読み込み中');
   try {
     shots.sort((a, b) => a.meta.index - b.meta.index);
@@ -1259,7 +1359,7 @@ async function resumeSet(s, shots) {
     await updateBg(); await updateTemplate();
     $('setPanel').hidden = true;
     toast(`${s.id} を続けます`);
-  } catch (e) { toast(logErr('resume', e), 5000); }
+  } catch (e) { toastErr('組を読み込めませんでした', logErr('resume', e)); }
   busy(); updateShutter(); renderLensBar();
 }
 
@@ -1271,7 +1371,7 @@ const vcv = $('vCanvas');
 $('btnYaw').onclick = anchorYaw;
 $('btnReuse').onclick = () => st.set && startReuse(setRecord(), st.set.shots);
 $('btnView').onclick = () => st.set && openViewer(setRecord(), st.set.shots);
-async function openViewer(setRec, shots) {
+async function openViewer(setRec, shots, startId) {
   closeViewer();
   const all = shots.slice().sort((a, b) => ORDER.indexOf(a.meta.lens) - ORDER.indexOf(b.meta.lens) || a.meta.index - b.meta.index);
   if (!all.length) return;
@@ -1285,8 +1385,11 @@ async function openViewer(setRec, shots) {
   }
   vw.ref = all.find(x => x.id === setRec.refShotId) || all.find(x => x.meta.isRef) || null;
   $('vSquare').checked = $('optSquare').checked;
-  $('viewer').hidden = false;
+  $('viewer').hidden = false; vz.s = 1; vz.x = vz.y = 0;
+  const from = startId && all.find(x => x.id === startId);
+  if (from) vw.pick[from.meta.lens] = vw.groups[from.meta.lens].indexOf(from);
   applyPick();
+  if (from) setVPos(vw.shots.indexOf(from));
   // 今並んでいるものを先に、残りの撮り直し分を後で読み込む
   const order = [...vw.shots, ...all.filter(x => !vw.shots.includes(x))];
   for (let i = 0; i < order.length; i++) {
@@ -1314,6 +1417,7 @@ function applyPick() {
   const sl = $('vSlider'); sl.max = Math.max(0, vw.shots.length - 1);
   vw.pos = Math.min(vw.pos, vw.shots.length - 1); sl.value = vw.pos;
   $('vTicks').innerHTML = vw.shots.map(x => `<span>${x.meta.lens}${takeLabel(x) ? ' ' + takeLabel(x) : ''}</span>`).join('');
+  [...$('vTicks').children].forEach((e, i) => { e.onclick = () => setVPos(i); });
   const box = $('vTakes'); box.innerHTML = '';
   for (const k of ORDER) {
     const g = vw.groups[k]; if (!g || g.length < 2) continue;
@@ -1350,15 +1454,45 @@ const vRef = $('vRef');
 vRef.onpointerdown = e => { e.preventDefault(); vw.showRef = true; drawViewer(); };
 vRef.onpointerup = vRef.onpointerleave = vRef.onpointercancel = () => { if (vw.showRef) { vw.showRef = false; drawViewer(); } };
 vRef.oncontextmenu = e => e.preventDefault();
-// 画像を左右になぞっても切り替えられる
-let vDrag = null;
-vcv.onpointerdown = e => { vDrag = { x: e.clientX, p: vw.pos }; vcv.setPointerCapture(e.pointerId); };
+// 写真アプリと同じ操作：左へ払うと次、2本指で拡大、拡大中は1本指で動かす、2回タップで拡大・元に戻す
+const vz = { s: 1, x: 0, y: 0 }, vg = { ptrs: new Map(), mode: null, lastTap: 0 };
+function setVPos(p) { vw.pos = Math.max(0, Math.min(vw.shots.length - 1, p)); $('vSlider').value = vw.pos; drawViewer(); }
+const vPt = e => { const b = vcv.getBoundingClientRect(), r = devicePixelRatio || 1; return [(e.clientX - b.left - b.width / 2) * r, (e.clientY - b.top - b.height / 2) * r]; };
+// 画面上の点 c を動かさずに倍率を変える
+function vZoomAt(s, c, from) { const n = Math.max(1, Math.min(8, s)), q = n / from.s; vz.s = n; vz.x = c[0] - (c[0] - from.x) * q; vz.y = c[1] - (c[1] - from.y) * q; if (n === 1) vz.x = vz.y = 0; }
+function vStart() {
+  const P = [...vg.ptrs.values()];
+  vg.z0 = { ...vz }; vg.p0 = P[0]; vg.pos0 = vw.pos; vg.moved = false;
+  if (P.length >= 2) { vg.mode = 'pinch'; vg.d0 = Math.max(10, dist2(P[0], P[1])); vg.c0 = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2]; }
+  else vg.mode = P.length ? (vz.s > 1 ? 'pan' : 'swipe') : null;
+}
+vcv.onpointerdown = e => { e.preventDefault(); try { vcv.setPointerCapture(e.pointerId); } catch (err) {} vg.ptrs.set(e.pointerId, vPt(e)); if (vg.ptrs.size > 1) vg.lastTap = 0; vStart(); };
 vcv.onpointermove = e => {
-  if (!vDrag || vw.shots.length < 2) return;
-  const p = Math.max(0, Math.min(vw.shots.length - 1, vDrag.p + (e.clientX - vDrag.x) / vcv.clientWidth * (vw.shots.length - 1) * 1.5));
-  vw.pos = p; $('vSlider').value = p; drawViewer();
+  if (!vg.ptrs.has(e.pointerId)) return;
+  vg.ptrs.set(e.pointerId, vPt(e));
+  const P = [...vg.ptrs.values()], dx = P[0][0] - vg.p0[0], dy = P[0][1] - vg.p0[1];
+  if (Math.hypot(dx, dy) > 8 * (devicePixelRatio || 1)) vg.moved = true;
+  if (vg.mode === 'pinch' && P.length >= 2) {
+    vg.moved = true;
+    const c = [(P[0][0] + P[1][0]) / 2, (P[0][1] + P[1][1]) / 2];
+    vZoomAt(vg.z0.s * dist2(P[0], P[1]) / vg.d0, vg.c0, vg.z0);
+    if (vz.s > 1) { vz.x += c[0] - vg.c0[0]; vz.y += c[1] - vg.c0[1]; }
+    drawViewer();
+  } else if (vg.mode === 'pan') { vz.x = vg.z0.x + dx; vz.y = vg.z0.y + dy; drawViewer(); }
+  else if (vg.mode === 'swipe' && vg.moved) setVPos(Math.max(vg.pos0 - 1, Math.min(vg.pos0 + 1, vg.pos0 - dx / (vcv.width * .6))));
 };
-vcv.onpointerup = vcv.onpointercancel = () => { if (!vDrag) return; vDrag = null; vw.pos = Math.round(vw.pos); $('vSlider').value = vw.pos; drawViewer(); };
+vcv.onpointerup = vcv.onpointercancel = e => {
+  const p = vg.ptrs.get(e.pointerId); if (!p) return;
+  const mode = vg.mode, moved = vg.moved, dx = p[0] - vg.p0[0];
+  vg.ptrs.delete(e.pointerId);
+  if (mode === 'swipe' && moved) setVPos(Math.abs(dx) > vcv.width * .12 ? vg.pos0 - Math.sign(dx) : vg.pos0);
+  if (!moved && mode !== 'pinch' && e.type === 'pointerup') {
+    const now = performance.now();
+    if (now - vg.lastTap < 320) { vg.lastTap = 0; vz.s > 1 ? (vz.s = 1, vz.x = vz.y = 0) : vZoomAt(3, p, { ...vz }); drawViewer(); }
+    else vg.lastTap = now;
+  }
+  vStart();
+};
 window.addEventListener('resize', () => { if (!$('viewer').hidden) drawViewer(); });
 
 function vShortInfo(m) {
@@ -1390,7 +1524,10 @@ function drawViewer() {
   // 表示する範囲（画像の画素）
   const iw = base.width, ih = base.height, sq = $('vSquare').checked;
   const sr = sq ? [(iw - Math.min(iw, ih)) / 2, (ih - Math.min(iw, ih)) / 2, Math.min(iw, ih), Math.min(iw, ih)] : [0, 0, iw, ih];
-  const k = Math.min(W / sr[2], H / sr[3]), dw = sr[2] * k, dh = sr[3] * k, dx = (W - dw) / 2, dy = (H - dh) / 2;
+  const k = Math.min(W / sr[2], H / sr[3]) * vz.s, dw = sr[2] * k, dh = sr[3] * k;
+  const lx = Math.max(0, (dw - W) / 2), ly = Math.max(0, (dh - H) / 2);   // 画像の外まで動かさない
+  vz.x = Math.max(-lx, Math.min(lx, vz.x)); vz.y = Math.max(-ly, Math.min(ly, vz.y));
+  const dx = (W - dw) / 2 + vz.x, dy = (H - dh) / 2 + vz.y;
   const put = (c, a) => { if (!c) return; g.globalAlpha = a; g.drawImage(c, sr[0] * c.width / iw, sr[1] * c.height / ih, sr[2] * c.width / iw, sr[3] * c.height / ih, dx, dy, dw, dh); };
   put(base, 1);
   if (f > 0.001 && s1 !== s0) put(vw.cache.get(s1.id), f);
@@ -1494,7 +1631,7 @@ $('btnCalib').onclick = async () => {
 };
 
 // ---------- 開始 ----------
-$('btnStart').onclick = async () => {
+async function start() {
   const msg = [];
   const pm = typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission ? DeviceMotionEvent.requestPermission().catch(e => 'error ' + e) : Promise.resolve('not-needed');
   const po = typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission ? DeviceOrientationEvent.requestPermission().catch(e => 'error ' + e) : Promise.resolve('not-needed');
@@ -1513,7 +1650,20 @@ $('btnStart').onclick = async () => {
   } catch (e) { msg.push('カメラ: ' + logErr('start', e)); }
   $('startMsg').textContent = msg.join('\n');
   updateShutter(); renderLensBar(); renderPlan();
-};
+  return st.phase !== 'start';
+}
+$('btnStart').onclick = start;
+// アプリが閉じられても、前回の組の続きからすぐ撮れるようにする
+(async () => {
+  try {
+    const last = (await idbAll('sets')).sort((a, b) => b.id.localeCompare(a.id))[0]; if (!last) return;
+    const shots = await idbShotsOf(last.id); if (!shots.length) return;
+    const ref = shots.find(x => x.id === last.refShotId) || shots[0], b = $('btnStartResume');
+    b.innerHTML = `<img src="${ref.thumbURL}"><span>前回の組の続きから<br><small>${fmtStamp(last.created)} ・ ${shots.length} 枚 ・ ${lensSummary(shots)}</small></span>`;
+    b.hidden = false;
+    b.onclick = async () => { if (await start()) await resumeSet(last, shots); };
+  } catch (e) { logErr('last set', e); }
+})();
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && st.phase !== 'start' && st.lens && (!st.track || st.track.readyState !== 'live')) {
     try { stopStream(); await openLens(st.lens); } catch (e) { logErr('resume camera', e); }
@@ -1531,16 +1681,15 @@ $('optSquare').onchange = e => localStorage.setItem('dollyguide.square', e.targe
 // 表示している版（このファイル）と、サーバーの version.json（キャッシュを使わずに取る）を比べる
 document.querySelectorAll('.verTag').forEach(e => { e.textContent = VERSION.replace('DollyGuide ', ''); });
 async function checkVersion() {
-  const msg = $('verMsg');
+  const show = h => document.querySelectorAll('.verMsg').forEach(e => { e.innerHTML = h; });
   try {
     const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
     const latest = (await r.json()).version;
     if (latest && latest !== VERSION) {
-      msg.innerHTML = `<span class="warn">いま開いているのは ${VERSION.replace('DollyGuide ', '')}、最新は ${latest.replace('DollyGuide ', '')} です。</span> <button id="btnReload">最新にする</button>`;
-      $('btnReload').onclick = () => { location.replace(location.pathname + '?r=' + Date.now()); };
-      toast(`新しい版（${latest.replace('DollyGuide ', '')}）があります。開始画面の「最新にする」で読み込み直せます`, 5000);
-    } else msg.innerHTML = `<span class="ok">${VERSION.replace('DollyGuide ', '')}（最新）</span>`;
-  } catch (e) { msg.textContent = `${VERSION.replace('DollyGuide ', '')}（最新か確かめられませんでした）`; }
+      show(`<span class="warn">いま開いているのは ${VERSION.replace('DollyGuide ', '')}、最新は ${latest.replace('DollyGuide ', '')} です。</span> <button class="btnReload">最新にする</button>`);
+      document.querySelectorAll('.btnReload').forEach(b => { b.onclick = () => { location.replace(location.pathname + '?r=' + Date.now()); }; });
+    } else show(`<span class="ok">${VERSION.replace('DollyGuide ', '')}（最新）</span>`);
+  } catch (e) { show(`${VERSION.replace('DollyGuide ', '')}（最新か確かめられませんでした）`); }
 }
 checkVersion();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
@@ -1549,3 +1698,13 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').ca
 // 重ねの表示（被写体だけ / 全体）は撮影者の選んだものを覚えておく
 { const v = localStorage.getItem('dollyguide.onionMode'); if (v === 'box' || v === 'full') $('onionMode').value = v; }
 $('onionMode').addEventListener('change', () => localStorage.setItem('dollyguide.onionMode', $('onionMode').value));
+// 画面で変えた設定は、開き直しても残す
+function saveUi(id) { const e = $(id); localStorage.setItem('dollyguide.ui.' + id, e.type === 'checkbox' ? (e.checked ? '1' : '0') : e.value); }
+for (const id of ['optFmt', 'optBurst', 'opt2xPhoto', 'opt2xCrop', 'optAllPhoto', 'onion', 'boxSize', 'vGrid', 'vBox']) {
+  const e = $(id), v = localStorage.getItem('dollyguide.ui.' + id);
+  if (v != null) { if (e.type === 'checkbox') e.checked = v === '1'; else e.value = v; }
+  e.addEventListener('change', () => saveUi(id));
+}
+// iPhone はキーボードを閉じたあと、画面が上にずれたままになることがある
+document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || document.activeElement === document.body) window.scrollTo(0, 0); }, 50));
+renderErrLog();
