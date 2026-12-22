@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v13';   // 変えたら version.json と index.html の ?v= も合わせる
+const VERSION = 'DollyGuide v14';   // 変えたら version.json と index.html の ?v= も合わせる
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -820,7 +820,7 @@ $('btnConfirm').onclick = async () => {
     await idbPut('sets', setRecord());
     st.phase = 'guide';
     await updateBg(); await updateTemplate();
-    if (p.reuse) { $('onionMode').value = 'full'; toast('基準を登録しました。\n左右の向きは時間が経つとずれるため、基準を撮った位置で全体を重ねて合わせ、「向き合わせ」を押してください', 6000); }
+    if (p.reuse) toast('基準を登録しました（別の被写体）。左右の向きの表示は、時間が経つとずれるため出していません', 4000);
     else toast(`基準を登録しました（特徴点 ${st.ref.nFeat}）。${st.ref.nFeat < 40 ? '\n特徴点が少ないので、模様のある被写体か大きめの枠にしてください。' : ''}`, 4000);
   } catch (e) { toast(logErr('confirm', e), 5000); }
   busy(); updateShutter(); renderLensBar();
@@ -1543,3 +1543,6 @@ checkVersion();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(); });
 // 古い版が残らないよう、ページとスクリプトを毎回サーバーに確かめる（sw.js）
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(e => logErr('sw', e));
+// 重ねの表示（被写体だけ / 全体）は撮影者の選んだものを覚えておく
+{ const v = localStorage.getItem('dollyguide.onionMode'); if (v === 'box' || v === 'full') $('onionMode').value = v; }
+$('onionMode').addEventListener('change', () => localStorage.setItem('dollyguide.onionMode', $('onionMode').value));
