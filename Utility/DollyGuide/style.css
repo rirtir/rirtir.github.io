@@ -58,7 +58,8 @@ td, th { border-bottom:1px solid #333; padding:4px; text-align:left; }
 .shot .info { flex:1; font-size:12px; line-height:1.45; min-width:0; }
 .shot .info b { font-size:14px; }
 .shot button { align-self:flex-start; padding:4px 8px; font-size:12px; }
-#toast { position:fixed; left:50%; bottom:calc(110px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:rgba(20,20,20,.92); color:#fff; padding:10px 14px; border-radius:10px; font-size:13px; max-width:90%; z-index:20; display:none; white-space:pre-wrap; }
+/* お知らせは画面の上のほうに出し、触れても下のボタンが押せるようにする */
+#toast { position:fixed; left:50%; top:calc(env(safe-area-inset-top) + 64px); transform:translateX(-50%); pointer-events:none; opacity:.92; background:rgba(20,20,20,.92); color:#fff; padding:10px 14px; border-radius:10px; font-size:13px; max-width:90%; z-index:20; display:none; white-space:pre-wrap; }
 
 #hudTop, #hudBottom { position:absolute; left:0; right:0; padding:3px 8px; pointer-events:none; font-variant-numeric:tabular-nums; text-shadow:0 0 3px #000, 0 0 3px #000; }
 #hudTop { top:0; background:linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,.25)); }

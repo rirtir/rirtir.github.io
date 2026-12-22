@@ -1,6 +1,6 @@
 // ドリーズーム撮影ガイド（段階2）
 'use strict';
-const VERSION = 'DollyGuide v14';   // 変えたら version.json と index.html の ?v= も合わせる
+const VERSION = 'DollyGuide v15';   // 変えたら version.json と index.html の ?v= も合わせる
 const SCHEMA = 2;   // ZIP の JSON の形式。v8 で 2 に上げた（README.md を参照）
 const JPEG_Q = 0.95;
 const $ = id => document.getElementById(id);
@@ -476,7 +476,7 @@ function interpret(res) {
       // 遠景のずれを消すためにカメラを回す角度（正：右・下）
       turnDeg: [r2(Math.atan(dx / f) * 180 / Math.PI, 3), r2(Math.atan(dy / f) * 180 / Math.PI, 3)],
     });
-    if (S && S.ok) {
+    if (R.subject.found) {
       // 被写体のずれから回転の分を除くと平行移動の分（正：カメラを右・下へ）
       const es = [-R.subject.moveOnScreen[0], -R.subject.moveOnScreen[1]];
       const et = [es[0] - dx, es[1] - dy];
@@ -859,7 +859,9 @@ async function buildShot(cap, blob, fmt, mid, o) {
   const id = `${set.id}_${String(idx).padStart(2, '0')}`;
   const name = `${String(idx).padStart(2, '0')}_${o.isRef ? 'ref_' : ''}${lens}`;
   const W = cap.canvas.width, H = cap.canvas.height;
-  const R = o.res ? interpret(o.res) : null;
+  // 解析で失敗しても写真は残す（失敗の内容はメタデータに書く）
+  let R = null, anaErr = null;
+  if (o.res) { try { R = interpret(o.res); } catch (e) { anaErr = logErr('interpret', e); } }
   const box = o.box || (R && R.subject.found ? bboxOf(R.subject.corners) : set.refBox);
   const bs = [box[0] * W / st.AW, box[1] * H / st.AH, (box[2] - box[0]) * W / st.AW, (box[3] - box[1]) * H / st.AH];
   const meta = {
@@ -886,6 +888,7 @@ async function buildShot(cap, blob, fmt, mid, o) {
     meta.distance = R.distance || null; meta.background = R.background; meta.tilt = R.tilt || null; meta.pose = R.pose || null; meta.translation = R.translation || null;
     meta.analysis = { features: R.nFeat, ms: R.ms };
   }
+  if (anaErr) meta.analysisError = anaErr;
   addSubjectGeometry(meta.subject, o.isRef ? set.refTap : null, W, H);
   if (o.reuse) {   // 別の組の基準写真をそのまま使った（画像は同じもの）
     const rm = o.reuse.meta;
@@ -963,7 +966,7 @@ async function shootShot() {
   toast(`${lens} を保存（${shot.name}）\n` +
     (m.subject.found ? `大きさ ×${m.subject.scale} 位置 ${(Math.hypot(...m.subject.moveOnScreen) * 100).toFixed(1)}%` : '被写体の対応が取れませんでした') +
     (m.background && m.background.available ? `\n遠景 向き ${m.background.turnDeg.join(', ')}°` : '') +
-    (m.extras.length ? '\n' + m.extras.map(x => x.error ? `${x.variant}: 失敗` : `${x.variant}: ${x.vsMain && x.vsMain.scale != null ? '倍率×' + x.vsMain.scale : '本番と対応なし'} 鮮明度 ${x.sharpness && x.sharpness.subject256} ${x.resolution.join('×')}`).join('\n') : ''), 5000);
+    (m.extras.length ? '\n' + m.extras.map(x => x.error ? `${x.variant}: 失敗` : `${x.variant}: ${x.vsMain && x.vsMain.scale != null ? '倍率×' + x.vsMain.scale : '本番と対応なし'} 鮮明度 ${x.sharpness && x.sharpness.subject256} ${x.resolution.join('×')}`).join('\n') : ''), 2000);
 }
 async function compareToMain(srcCanvas, gMain, box, variant) {
   const g = grayFrom(srcCanvas, 0, 0, srcCanvas.width, srcCanvas.height);
