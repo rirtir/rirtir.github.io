@@ -423,12 +423,14 @@ function renderShop() {
     if (box.classList.contains("current")) h.append(el("span", "here", "いまここ"));
     // キャラごとの進み具合
     const per = el("span", "perChar");
+    const doneChars = new Set();   // この街（今の絞り込みで見えている品）を全部終えたキャラ
     activeChars().forEach(ch => {
       let c = 0, d = 0;
       g.items.forEach(it => {
         if ((ss.off[it.id] || []).includes(ch.id) || ss.hidden[it.id]) return;
         c++; if (getVal(it, ch) >= it.max) d++;
       });
+      if (c && c === d) doneChars.add(ch.id);
       if (c) per.append(el("span", "pc" + (c === d ? " ok" : ""), `${ch.name} ${d}/${c}`));
     });
     h.append(per);
@@ -453,9 +455,17 @@ function renderShop() {
     table.style.setProperty("--n", state.chars.length + (edit ? 1 : 0));
     const tr0 = el("tr");
     tr0.append(el("th", "taskName"));
-    for (const ch of state.chars) tr0.append(charHead(ch));
+    for (const ch of state.chars) {
+      const th = charHead(ch);
+      if (doneChars.has(ch.id)) { th.classList.add("colDone"); th.title = `${ch.name}はこの街の分が全部終わり（${th.title}）`; }
+      tr0.append(th);
+    }
     if (edit) tr0.append(el("th"));
     table.append(tr0);
+    // 終えたキャラの列は薄い緑にする
+    state.chars.forEach((ch, i) => {
+      if (doneChars.has(ch.id)) rows.forEach(r => r.tr.children[i + 1]?.classList.add("colDone"));
+    });
     rows.forEach(r => { if (!(hideDone && r.doneAll)) table.append(r.tr); });
     const wrap = el("div", "tableWrap");
     wrap.append(table);
