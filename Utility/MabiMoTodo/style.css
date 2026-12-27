@@ -383,8 +383,19 @@ td.cell.colDone{background:#e3f5e8}
   text-shadow:0 0 2px #000,0 0 2px #000,0 0 1px #000;pointer-events:none}
 .itemLine .qIcon.rowIcon .qNum{font-size:14px}
 
-/* 同じ人の品をまとめてチェックする行 */
-.bulkRow td{background:#f3f6fb}
-.bulkName{display:flex;align-items:center;gap:6px;font-size:12px;color:#5a6476}
-.chk.bulk{font-size:11px;line-height:1.1;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;padding:0}
-.chk.bulk small{font-size:10px;opacity:.75}
+/* 同じ人の品をまとめてチェック（顔を押すと小窓） */
+.bulkAv{position:relative;flex:none;cursor:pointer;display:inline-block;line-height:0}
+.bulkAv:hover .avatar{box-shadow:0 0 0 2px #2f7de1}
+.bulkMark{position:absolute;right:-3px;bottom:-2px;width:16px;height:16px;border-radius:50%;background:#2f7de1;color:#fff;
+  font:bold 10px/16px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff}
+.bulkPop{position:absolute;z-index:50;background:#fff;border:1px solid #c9d3e3;border-radius:10px;padding:8px 10px;
+  box-shadow:0 6px 20px rgba(0,0,0,.18);max-width:min(420px,calc(100vw - 16px))}
+.bpHead{font-size:12px;color:#5a6476;margin-bottom:6px}
+.bpGrid{display:flex;flex-wrap:wrap;gap:6px}
+.bpBtn{display:flex;flex-direction:column;align-items:center;min-width:58px;padding:4px 6px;line-height:1.2;font-size:12px;
+  border:1px solid #c9d3e3;border-radius:8px;background:#f4f6fa;color:#333;cursor:pointer}
+.bpBtn small{font-size:11px;opacity:.75}
+.bpBtn.part{background:#fff4d6;border-color:#e6c46a}
+.bpBtn.done{background:#2a9a4a;border-color:#2a9a4a;color:#fff}
+.bpBtn.charOff{opacity:.5}
+.bpBtn:disabled{cursor:default;opacity:.4}

@@ -227,8 +227,9 @@ function itemRow(it, edit, ss, showAv) {
   if (ss.hidden[it.id]) tr.classList.add("hiddenRow");
   const name = el("td", "taskName");
   const wrap = el("div", "itemLine");
+  let av = null;
   if (showAv) {
-    const av = npcAvatar(it.n);
+    av = npcAvatar(it.n);
     wrap.append(av);
   } else wrap.append(el("div", "avatarSpace"));
   // 品のアイコンは顔と同じ大きさで横に並べ、名前と値段はその右にまとめる
@@ -331,36 +332,55 @@ function itemRow(it, edit, ss, showAv) {
     td.append(h);
     tr.append(td);
   }
-  return { tr, doneAll, doneBy, cnt, done, it };
+  return { tr, doneAll, doneBy, cnt, done, it, av };
 }
 
-// 同じ人のところで交換する品（2つ以上）を、キャラごとにまとめてチェックする行
-function npcBulkRow(list, ss) {
-  const tr = el("tr", "bulkRow");
-  const name = el("td", "taskName");
-  const t = el("div", "bulkName");
-  t.append(npcAvatar(list[0].n, 22), el("span", null, `${list[0].n}の${list.length}品をまとめて`));
-  name.append(t);
-  tr.append(name);
-  for (const ch of state.chars) {
-    const td = el("td", "cell" + (ch.off ? " charOff" : ""));
-    const mine = list.filter(it => !(ss.off[it.id] || []).includes(ch.id));
-    if (!mine.length) { td.classList.add("off"); td.textContent = "—"; tr.append(td); continue; }
-    const d = mine.filter(it => getVal(it, ch) >= it.max).length;
-    const b = el("button", "chk bulk" + (d === mine.length ? " done" : d ? " part" : ""));
-    if (d === mine.length) b.textContent = "✓";
-    else b.append(el("span", null, "一括"), el("small", null, `${d}/${mine.length}`));
-    b.title = d === mine.length ? `${ch.name}の${list[0].n}の分を全部未チェックに戻す` : `${ch.name}の${list[0].n}の分を全部チェック`;
-    b.onclick = () => {
-      const all = d === mine.length;
-      for (const it of mine) setVal(it, ch, all ? 0 : it.max);
-      render();
-    };
-    td.append(b);
-    tr.append(td);
-  }
-  return tr;
+// 同じ人のところで交換する品（2つ以上）は、顔を押すとキャラごとにまとめてチェックできる小窓を出す
+function bulkAvatar(av, list, ss) {
+  const w = el("span", "bulkAv");
+  av.replaceWith(w);
+  const mark = el("span", "bulkMark", "✓");
+  w.append(av, mark);
+  w.title = `${list[0].n}の${list.length}品をキャラごとにまとめてチェック`;
+  w.onclick = e => { e.stopPropagation(); openBulk(w, list, ss); };
+  return w;
 }
+function openBulk(anchor, list, ss) {
+  closeBulk();
+  const pop = el("div", "bulkPop");
+  pop.id = "bulkPop";
+  const fill = () => {
+    pop.innerHTML = "";
+    pop.append(el("div", "bpHead", `${list[0].n}の${list.length}品をまとめて`));
+    const grid = el("div", "bpGrid");
+    for (const ch of state.chars) {
+      const mine = list.filter(it => !(ss.off[it.id] || []).includes(ch.id));
+      const d = mine.filter(it => getVal(it, ch) >= it.max).length;
+      const all = mine.length && d === mine.length;
+      const b = el("button", "bpBtn" + (all ? " done" : d ? " part" : "") + (ch.off ? " charOff" : ""));
+      b.append(el("span", null, ch.name), el("small", null, mine.length ? (all ? "✓ 済み" : `${d}/${mine.length}`) : "—"));
+      b.disabled = !mine.length;
+      b.title = all ? `${ch.name}の分を全部未チェックに戻す` : `${ch.name}の分を全部チェック`;
+      b.onclick = e => {
+        e.stopPropagation();
+        for (const it of mine) setVal(it, ch, all ? 0 : it.max);
+        render(); fill();
+      };
+      grid.append(b);
+    }
+    pop.append(grid);
+  };
+  fill();
+  document.body.append(pop);
+  const r = anchor.getBoundingClientRect();
+  const left = Math.min(r.left + scrollX, scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8);
+  pop.style.left = Math.max(8, left) + "px";
+  pop.style.top = (r.bottom + scrollY + 4) + "px";
+  pop.onclick = e => e.stopPropagation();
+  setTimeout(() => document.addEventListener("click", closeBulk, { once: true }));
+}
+function closeBulk() { document.getElementById("bulkPop")?.remove(); }
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeBulk(); });
 
 function renderShop() {
   const ss = shopState();
@@ -411,7 +431,7 @@ function renderShop() {
     "品名・払う品・材料を押すと、手に入れ方と使い道が出ます。品物を一覧で見るときは「アイテム」タブへ。",
     "材料の横の「一次 / 最小単位」（品の行では「材料 ⇄」）で、料理・加工品の材料をそのまま出すか、作れないものまで分解して出すかを切り替えます。いちばん下に、ピン止めした品に要るもの全部の一覧があります。",
     "表の上のキャラ名を押すと、そのキャラを灰色にして合計から外します。",
-    "同じ人の品が2つ以上並ぶところには「一括」の行があります。押すと、そのキャラのその人の分を全部チェックします（全部済みなら全部戻します）。",
+    "同じ人の品が2つ以上並ぶところは、顔（右下に ✓ の印）を押すと、キャラごとにその人の分をまとめてチェックできます（全部済みなら全部戻します）。",
     "上の「終わった行を隠す」でキャラを選ぶと、そのキャラが終わった行だけを隠します（例：サブ3がまだの行だけを見る）。",
   ]) help.append(el("p", null, t));
   view.append(help);
@@ -508,12 +528,18 @@ function renderShop() {
     state.chars.forEach((ch, i) => {
       if (doneChars.has(ch.id)) rows.forEach(r => r.tr.children[i + 1]?.classList.add("colDone"));
     });
-    // 同じ人の品が2つ以上続くところは、先頭に「まとめて」の行を入れる
+    // 同じ人の品が2つ以上続くところは、顔を押すとまとめてチェックできる
     for (let i = 0; i < rows.length;) {
       let j = i;
       while (j < rows.length && rows[j].it.t + rows[j].it.n === rows[i].it.t + rows[i].it.n) j++;
       const run = rows.slice(i, j), shown = run.filter(r => !hidden(r));
-      if (!edit && run.length >= 2 && shown.length) table.append(npcBulkRow(run.map(r => r.it), ss));
+      let head = run[0].av;
+      if (head && !edit && run.length >= 2) head = bulkAvatar(head, run.map(r => r.it), ss);
+      // 先頭の行が隠れたときは、顔を最初に見えている行へ移す
+      if (head && shown.length && shown[0] !== run[0]) {
+        const sp = shown[0].tr.querySelector(".avatarSpace");
+        if (sp) { run[0].tr.querySelector(".itemLine")?.prepend(el("div", "avatarSpace")); sp.replaceWith(head); }
+      }
       shown.forEach(r => table.append(r.tr));
       i = j;
     }
