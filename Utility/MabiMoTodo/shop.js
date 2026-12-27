@@ -42,7 +42,7 @@ function shopState() {
 }
 
 // アイコンを差し替えたら上げる（ブラウザに残った古い画像を読み直させる）
-const ICON_VER = "20261217c";
+const ICON_VER = "20261228a";
 function itemIcon(g) {
   const src = (typeof ITEM_ICONS !== "undefined") && (ITEM_ICONS[g] || (/スクロール/.test(g) ? ITEM_ICONS["スクロール"] : null));
   if (!src) return null;
@@ -93,11 +93,20 @@ function chip(name, n) {
   return s;
 }
 
+// 一度にもらえる数が2個以上なら、アイコンの右下に数を載せる（ゲームの店の表示と同じ）
+function qtyIcon(icon, n) {
+  if (!(n > 1)) return icon;
+  const w = el("span", "qIcon");
+  w.append(icon, el("span", "qNum", fmtN(n)));
+  return w;
+}
+
 // 交換1件を1行で（人の顔・手に入る品・払う品のアイコンを同じ大きさで）
 function bigItem(name, n, cls) {
   const s = el("span", "fItem" + (cls ? " " + cls : ""));
   const ic = itemIcon(name);
-  s.append(ic || el("span", "itemIcon noIcon"));
+  const icon = ic || el("span", "itemIcon noIcon");
+  s.append(cls === "get" ? qtyIcon(icon, n) : icon);
   s.append(document.createTextNode(name === "ゴールド" ? `${fmtN(n)}G` : `${name} ×${fmtN(n)}`));
   if (name !== "ゴールド") {
     s.classList.add("link");
@@ -223,7 +232,7 @@ function itemRow(it, edit, ss, showAv) {
     wrap.append(av);
   } else wrap.append(el("div", "avatarSpace"));
   // 品のアイコンは顔と同じ大きさで横に並べ、名前と値段はその右にまとめる
-  const big = itemIcon(it.g) || el("span", "itemIcon noIcon");
+  const big = qtyIcon(itemIcon(it.g) || el("span", "itemIcon noIcon"), it.gq);
   big.classList.add("rowIcon", "findLink");
   big.title = `${it.g}の使い道・手に入れ方`;
   big.onclick = e => { e.stopPropagation(); openItem(it.g, useCount(it.g) ? "use" : "get"); };
