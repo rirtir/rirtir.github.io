@@ -90,11 +90,13 @@ function upgrade(s) {
 let state = upgrade(load());
 const save = () => { localStorage.setItem(STORE_KEY, JSON.stringify(state)); if (typeof syncNotify === "function") syncNotify(); };
 
-function progKey(task, ch) {
-  return task.scope === "account" ? `a:${ch.acct}:${task.id}` : `c:${ch.id}:${task.id}`;
+// slot … 別の店でも同じ枠の品（片方で買うともう片方も減る）。進み具合を1つにまとめる
+function progKey(task, ch, own) {
+  const id = (!own && task.slot) ? "slot:" + task.slot : task.id;
+  return task.scope === "account" ? `a:${ch.acct}:${id}` : `c:${ch.id}:${id}`;
 }
 function getVal(task, ch) {
-  const p = state.progress[progKey(task, ch)];
+  const p = state.progress[progKey(task, ch)] || (task.slot && state.progress[progKey(task, ch, true)]);
   return p && p.k === periodKey(task.reset) ? p.v : 0;
 }
 function setVal(task, ch, v) {

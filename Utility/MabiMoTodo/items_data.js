@@ -117,6 +117,8 @@ const ITEM_ICONS = {
  "食材加工施設の設計図（Lv3）": "items/113.webp",
  "聖水": "items/114.webp",
  "強化の秘薬の乳化剤": "items/115.webp",
+ "巨大な肉": "items/257.webp",
+ "未加工のゴールド原石": "items/258.webp",
  "広げた羊皮紙デコボックス": "items/116.webp",
  "魔法研究セットデコボックス": "items/117.webp",
  "高級錬金術再燃触媒": "items/118.webp",
