@@ -133,9 +133,22 @@ function charHead(ch) {
   };
   return th;
 }
+// 終わった行を隠すか: 隠さない / 全員終わった行 / そのキャラが終わった（または対象外の）行
+function hideMode() {
+  if (!state.hideDone || $("#editMode").checked) return null;
+  return state.chars.some(c => c.id === state.hideFor) ? state.hideFor : "all";
+}
+function fillHideFor() {
+  const sel = $("#hideFor");
+  sel.innerHTML = "";
+  sel.append(new Option("しない", ""), new Option("全員終わった行", "all"));
+  for (const ch of state.chars) sel.append(new Option(`${ch.name}が終わった行`, ch.id));
+  sel.value = !state.hideDone ? "" : state.chars.some(c => c.id === state.hideFor) ? state.hideFor : "all";
+}
 function render() {
   const edit = $("#editMode").checked;
-  const hide = $("#hideDone").checked && !edit;
+  const hideM = hideMode();
+  fillHideFor();
   const now = Date.now();
   const root = $("#lists");
   root.innerHTML = "";
@@ -204,17 +217,19 @@ function render() {
       tr.append(nameTd);
 
       let rowDone = true;
+      const doneBy = new Set();   // 終わった（または対象外の）キャラ
       for (const ch of state.chars) {
         const td = el("td", "cell" + (ch.off ? " charOff" : ""));
         const off = task.off.includes(ch.id);
         if (off) {
+          doneBy.add(ch.id);
           td.classList.add("off");
           td.textContent = edit ? "対象外" : "—";
         } else {
           const v = getVal(task, ch);
           const b = el("button", "chk");
           b.textContent = task.max > 1 ? `${v}/${task.max}` : (v ? "✓" : "");
-          if (v >= task.max) b.classList.add("done");
+          if (v >= task.max) { b.classList.add("done"); doneBy.add(ch.id); }
           else if (v > 0) b.classList.add("part");
           if (!expired && !ch.off) { total++; if (v >= task.max) done++; else rowDone = false; }
           if (!edit) {
@@ -239,7 +254,7 @@ function render() {
         td.append(up, dn, del);
         tr.append(td);
       }
-      if (hide && (rowDone || expired)) return;
+      if (hideM && (expired || (hideM === "all" ? rowDone : doneBy.has(hideM)))) return;
       table.append(tr);
     });
     count.textContent = total ? ` ${done}/${total}` : "";
@@ -316,8 +331,12 @@ $("#resetDefaults").onclick = () => {
   state.tasks = d.tasks; state.sections = d.sections; save(); render();
 };
 
-$("#hideDone").checked = state.hideDone;
-$("#hideDone").onchange = () => { state.hideDone = $("#hideDone").checked; save(); render(); };
+$("#hideFor").onchange = () => {
+  const v = $("#hideFor").value;
+  state.hideDone = !!v;
+  if (v) state.hideFor = v;
+  save(); render();
+};
 $("#editMode").onchange = render;
 document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => { state.tab = b.dataset.tab; save(); render(); });
 
